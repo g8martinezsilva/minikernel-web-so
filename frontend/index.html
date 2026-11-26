@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minikernel Web - Avance 2</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div><h1>Minikernel Web <span class="tag">Avance 2</span></h1>
+  <p class="sub">Sistemas Operativos &middot; Procesos y Memoria sobre arquitectura microkernel (todo se comunica por IPCMessage)</p></div>
+  <div class="controls">
+    <div class="clock">Reloj <b id="clock">0</b></div>
+    <button id="btnTick">+1 tick</button>
+    <button id="btnRun" class="primary">&#9654; Ejecutar</button>
+    <label>Velocidad <select id="speed"><option value="1">1 t/s</option><option value="3">3 t/s</option><option value="10" selected>10 t/s</option></select></label>
+    <button id="btnReset" class="danger">Reiniciar</button>
+  </div>
+</header>
+<div id="toast" role="status"></div>
+
+<main>
+  <section class="card" id="cCreate">
+    <h2>Crear proceso</h2>
+    <form id="fCreate" class="grid2">
+      <label>Nombre<input name="name" placeholder="app"></label>
+      <label>R&aacute;faga (ticks)<input name="burst" type="number" min="1" max="500" value="8"></label>
+      <label>Prioridad (0 alta &ndash; 9 baja)<input name="priority" type="number" min="0" max="9" value="5"></label>
+      <label>Memoria (KB)<input name="memory" type="number" min="1" value="100"></label>
+      <label>E/S al tick de CPU<input name="ioAt" type="number" min="0" value="0"></label>
+      <label>Duraci&oacute;n E/S (ticks)<input name="ioTicks" type="number" min="0" value="0"></label>
+      <button class="primary span2">Crear (PROC_CREATE)</button>
+    </form>
+    <h2>Planificador</h2>
+    <form id="fSched" class="grid2">
+      <label>Algoritmo<select name="algorithm">
+        <option value="RR">Round Robin</option><option value="PRIORIDAD">Prioridades apropiativas</option>
+        <option value="SJF">SJF (no apropiativo)</option><option value="SRTF">SRTF (apropiativo)</option></select></label>
+      <label>Quantum<input name="quantum" type="number" min="1" max="50" value="4"></label>
+      <label>Cambio de contexto (ticks)<input name="ctx" type="number" min="0" max="10" value="1"></label>
+      <button class="span2">Aplicar</button>
+    </form>
+  </section>
+
+  <section class="card" id="cCpu">
+    <h2>CPU y colas</h2>
+    <div class="cpuRow">
+      <div class="lane"><span class="lbl">CPU</span><div id="cpu" class="cpu idle">libre</div></div>
+      <div class="lane"><span class="lbl">Cola de listos</span><div id="ready" class="chips"></div></div>
+      <div class="lane"><span class="lbl">Bloqueados (E/S, IPC, sem&aacute;foro)</span><div id="blocked" class="chips"></div></div>
+    </div>
+    <div class="metrics" id="metrics"></div>
+    <h2>Diagrama de Gantt <small>(&uacute;ltimos 150 ticks)</small></h2>
+    <div id="gantt" class="gantt"></div>
+    <div class="legend"><span class="sw ctx"></span>cambio de contexto <span class="sw idle"></span>CPU libre</div>
+  </section>
+
+  <section class="card wide" id="cPcb">
+    <h2>Tabla de PCB</h2>
+    <div class="tableWrap"><table id="pcbTable"><thead><tr>
+      <th>PID</th><th>Nombre</th><th>Estado</th><th>PC</th><th>SP</th><th>ACC</th><th>Prio</th><th>CPU</th><th>Restante</th>
+      <th>Base&ndash;L&iacute;mite</th><th>Espera</th><th>Retorno</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
+  </section>
+
+  <section class="card wide" id="cMem">
+    <h2>Memoria <small>(gestionada por MemoryServer v&iacute;a IPC)</small></h2>
+    <form id="fMem" class="inline">
+      <label>Esquema<select name="mode"><option value="DINAMICA">Din&aacute;mica (particiones variables)</option><option value="ESTATICA">Est&aacute;tica (particiones fijas)</option></select></label>
+      <label>Algoritmo<select name="fit"><option value="FIRST">First-Fit</option><option value="BEST">Best-Fit</option><option value="WORST">Worst-Fit</option></select></label>
+      <label id="lTotal">Total (KB)<input name="total" type="number" min="16" value="1024"></label>
+      <label id="lParts" class="hide">Particiones (KB)<input name="partitions" value="64,128,256,512"></label>
+      <button>Configurar</button>
+    </form>
+    <div id="memMap" class="memMap"></div>
+    <div class="memScale"><span>0</span><span id="memEnd"></span></div>
+    <div class="metrics" id="memMetrics"></div>
+  </section>
+
+  <section class="card" id="cIpc">
+    <h2>IPC entre procesos y sem&aacute;foros</h2>
+    <form id="fSend" class="inline">
+      <label>PID emisor<input name="pid" type="number" min="1" class="s"></label>
+      <label>PID destino<input name="dst" type="number" min="1" class="s"></label>
+      <label>Mensaje<input name="data" value="hola"></label>
+      <button>Enviar</button>
+      <button type="button" id="btnRecv">Recibir (PID emisor)</button>
+    </form>
+    <div id="mail" class="small"></div>
+    <form id="fSem" class="inline">
+      <label>Sem&aacute;foro<input name="name" value="mutex" class="med"></label>
+      <label>Valor inicial<input name="value" type="number" min="0" value="1" class="s"></label>
+      <button>Crear</button>
+    </form>
+    <form id="fSemOp" class="inline">
+      <label>Sem&aacute;foro<input name="name" value="mutex" class="med"></label>
+      <label>PID<input name="pid" type="number" min="1" class="s"></label>
+      <button type="button" id="btnWait">wait</button>
+      <button type="button" id="btnSignal">signal</button>
+    </form>
+    <div id="sems" class="small"></div>
+  </section>
+
+  <section class="card" id="cBanker">
+    <h2>Algoritmo del Banquero</h2>
+    <form id="fBank" class="inline">
+      <label>Recursos totales<input name="available" value="10,5,7" class="med"></label><button>Configurar</button>
+    </form>
+    <form id="fBankReg" class="inline">
+      <label>PID<input name="pid" type="number" min="1" class="s"></label>
+      <label>Max<input name="max" value="7,5,3" class="med"></label>
+      <button>Registrar</button>
+      <label>Solicitud<input name="req" value="1,0,2" class="med"></label>
+      <button type="button" id="btnBankReq">Solicitar</button>
+      <button type="button" id="btnBankRel">Liberar</button>
+    </form>
+    <div class="tableWrap"><table id="bankTable"></table></div>
+    <div id="bankInfo" class="small"></div>
+  </section>
+
+  <section class="card wide" id="cLogs">
+    <h2>Mensajes IPC del microkernel y consola</h2>
+    <div class="cols">
+      <div><h3>IPCMessage (m&aacute;s recientes)</h3><div id="ipcLog" class="log"></div></div>
+      <div><h3>Registro del kernel</h3><div id="evLog" class="log"></div></div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

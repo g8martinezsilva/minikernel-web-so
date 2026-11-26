@@ -35,10 +35,11 @@ Capas: cliente web, API Spring Boot (WebSocket y REST), servidores, microkernel 
 ## Estructura del repositorio
 
 ```
-backend/    Servidor Spring Boot: Kernel y servidores (un paquete por servidor)
+backend/    Servidor Spring Boot: paquetes kernel, process, memory y web
 frontend/   Cliente web
 docs/       Documentación y diagramas
   avance1/  Informe del Avance 1 (LaTeX, PDF y figuras)
+  avance2/  Informe del Avance 2 (LaTeX, PDF, figuras y diagramas de secuencia)
 ```
 
 ## Documentación
@@ -51,9 +52,42 @@ docs/       Documentación y diagramas
 | Entrega | Contenido | Estado |
 |---|---|---|
 | Avance 1 | Requerimientos, casos de uso, diagramas de actividad y de clases | Entregado |
-| Avance 2 | Prototipo web de Procesos y Memoria | Pendiente |
+| Avance 2 | Prototipo web de Procesos y Memoria | Implementado (ver abajo) |
 | Entrega final | Archivos, E/S, Seguridad, persistencia y pruebas | Pendiente |
 
 ## Cómo ejecutar
 
-Pendiente: se agregará cuando exista el código del backend (por ejemplo, `mvn spring-boot:run`).
+Requisitos: JDK 17 o superior (y Maven 3.9+ para la versión Spring Boot).
+
+**Con Maven (Spring Boot)**
+
+```
+cd backend
+mvn spring-boot:run
+```
+
+Abrir http://localhost:8080. Maven empaqueta `frontend/` como contenido estático.
+
+**Solo con el JDK (sin Maven), en PowerShell**
+
+```
+cd backend
+$src = Get-ChildItem -Recurse src\main\java -Filter *.java | Where-Object { $_.Name -notin 'MinikernelApplication.java','ApiController.java' } | ForEach-Object FullName
+javac -encoding UTF-8 -d out $src
+java -cp out edu.udistrital.minikernel.dev.DevServer 8080 ..\frontend
+```
+
+**Verificaciones y experimentos del Avance 2** (sin dependencias; agregue los `.java` de `src\test\java` a la compilación)
+
+```
+java -cp out edu.udistrital.minikernel.SelfCheck     # 45 verificaciones
+java -cp out edu.udistrital.minikernel.Experiment    # datos de las tablas del informe
+```
+
+## Alcance del Avance 2
+
+- Procesos: PCB (PID, estado, PC, SP, ACC, prioridad, CPU, punteros a memoria), colas de listos/CPU/bloqueados, Round Robin (quantum), Prioridades apropiativas, SJF y SRTF, overhead de cambio de contexto en ticks, IPC por mensajes, semáforos y algoritmo del Banquero (Allocation, Max, Need).
+- Memoria: particiones fijas y variables con First/Best/Worst-Fit, mapa gráfico y fragmentación interna y externa (KB y %).
+- Toda petición de la UI se convierte en un `IPCMessage` que enruta el Kernel; `process` y `memory` no se importan entre sí.
+- Una simulación independiente por pestaña del navegador (cabecera `X-Session`).
+- Los servidores se despachan por tick desde el Kernel (ejecución determinista); la UI consulta por REST.
