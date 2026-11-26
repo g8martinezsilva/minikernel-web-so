@@ -1,0 +1,41 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 10
+skinparam BoxPadding 6
+skinparam monochrome false
+skinparam sequence {
+  ParticipantBackgroundColor #EAF0FB
+  ParticipantBorderColor #2457d6
+  LifeLineBorderColor #8a93a6
+  ArrowColor #1c2230
+}
+hide footbox
+participant "Kernel\n(InterruptController)" as K
+participant "Scheduler" as SC
+participant "ProcessServer" as PS
+participant "MemoryServer" as MS
+K -> K : tick(): reloj++ ; raise(IRQ_TIMER)
+K -> PS : onTick() : avanza temporizadores de E/S
+K -> SC : step(reloj)
+alt cambio de contexto pendiente
+  SC -> SC : consume 1 tick de overhead
+else hay proceso en CPU
+  SC -> SC : cpuTime++, PC++, restante--
+  alt restante = 0
+    SC -> K : send(PROC_EXIT)
+    K -> PS : PROC_EXIT
+    PS -> K : MEM_FREE {pid}
+    K -> MS : MEM_FREE
+  else alcanza el tick de E/S
+    SC -> K : send(PROC_IO {ticks})
+    K -> PS : PROC_IO
+    PS -> PS : PCB BLOQUEADO (E/S)
+  else expropiación (quantum, prioridad o SRTF)
+    SC -> SC : saveContext() ; vuelve a la cola de listos
+  end
+end
+@enduml

@@ -1,0 +1,287 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{cite}
+\usepackage{xcolor}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\hbadness=10000 \vbadness=10000 \hfuzz=3pt
+\hyphenation{si-mu-la-ción pro-ce-sa-dor plani-fi-ca-dor}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+
+\begin{document}
+\title{Avance 2: Prototipo Core del Minikernel\\
+\large Módulos de Procesos y Memoria sobre arquitectura de microkernel}
+\author{
+\begin{tabular}[t]{c@{\hspace{2.5em}}c}
+\textbf{Gabriela Martínez Silva} & \textbf{Kaleth Molina Díaz}\\
+Código 20231020205 & Código 20232020096\\[4pt]
+\textbf{Carol Stefanya Velasco Rodríguez} & \textbf{Camilo Andrés Gamez Camino}\\
+Código 20231020215 & Código 20231020193
+\end{tabular}\\[6pt]
+Universidad Distrital Francisco José de Caldas\\
+Sistemas Operativos, Grupo 82\\
+Docente: Gerald Breek Fuenmayor Rivadeneira\\
+Bogotá, noviembre de 2026
+}
+\maketitle
+
+\begin{abstract}
+Este documento describe el segundo avance del proyecto: un prototipo web funcional de los módulos de Administración de Procesos y de Memoria bajo una arquitectura de microkernel. El núcleo se limita a la planificación básica, el enrutamiento de mensajes IPC y las interrupciones, mientras que el servidor de procesos y el servidor de memoria se comunican exclusivamente mediante \texttt{IPCMessage}. El prototipo implementa un PCB con registros simulados, los algoritmos Round Robin, Prioridades apropiativas, SJF y SRTF con cambio de contexto costoso, IPC entre procesos, semáforos, el algoritmo del Banquero, memoria estática y dinámica con First, Best y Worst-Fit y análisis de fragmentación. Se presenta una evaluación con una misma carga de trabajo y 45 verificaciones automáticas, y se contrasta lo construido con los requerimientos del Avance 1, indicando las desviaciones que quedan por cerrar.
+\end{abstract}
+\renewcommand{\IEEEkeywordsname}{Palabras clave}
+\begin{IEEEkeywords}
+microkernel, planificación de CPU, Banquero, fragmentación de memoria, IPC, simulación web
+\end{IEEEkeywords}
+
+\section{Introducción}
+El Avance 1 definió los requerimientos, los casos de uso y el diagrama de clases del simulador. En este segundo avance se construye el prototipo núcleo (\textit{core}) de los módulos de Procesos y de Memoria y se verifica que su comportamiento coincida con lo modelado. El objetivo es que cada decisión de diseño pueda observarse en la interfaz web: qué proceso ocupa la CPU, cuánto cuesta cambiar de contexto, cómo se fragmenta la memoria y qué mensajes cruzan el microkernel.
+
+El documento resume la arquitectura implementada (sección~\ref{sec:arq}), los módulos de Procesos y Memoria (secciones~\ref{sec:proc} y \ref{sec:mem}), una evaluación experimental reproducible (sección~\ref{sec:eval}), la estrategia de verificación (sección~\ref{sec:ver}) y la consistencia con el Avance 1 (sección~\ref{sec:cons}).
+
+\section{Alcance y cobertura de requerimientos}
+El Avance 2 cubre los 13 requerimientos funcionales de Procesos (RF-01 a RF-09) y Memoria (RF-10 a RF-13). La tabla~\ref{tab:cob} indica el estado de cada uno. Los casos parciales se explican en la sección~\ref{sec:cons}.
+
+\begin{table}[t]
+\caption{Cobertura de los requerimientos del Avance 2}\label{tab:cob}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.9cm} L{3.0cm} L{1.7cm}@{}}
+\hline
+\textbf{RF} & \textbf{Componente en el prototipo} & \textbf{Estado}\\\hline
+RF-01 Procesos & \texttt{ProcessServer} & Parcial\\
+RF-02 Round Robin & \texttt{Scheduler} & Cumplido\\
+RF-03 Prioridades & \texttt{Scheduler} & Cumplido\\
+RF-04 SJF/SRTF & \texttt{Scheduler} & Cumplido\\
+RF-05 Visualización PCB & Tabla de PCB & Parcial\\
+RF-06 Colas en tiempo real & Panel CPU y colas & Cumplido\\
+RF-07 IPC y semáforos & \texttt{ProcessServer}, \texttt{Semaphore} & Cumplido\\
+RF-08 Banquero & \texttt{BankerAlgorithm} & Cumplido\\
+RF-09 Cambio de contexto & \texttt{Scheduler} & Cumplido\\
+RF-10 Memoria estática & \texttt{MemoryManager} & Cumplido\\
+RF-11 Memoria dinámica & \texttt{MemoryManager} & Cumplido\\
+RF-12 Fragmentación & \texttt{MemoryManager} & Cumplido\\
+RF-13 Memoria por mensajes & \texttt{MemoryServer} & Cumplido\\\hline
+\end{tabular}
+\end{table}
+
+\section{Arquitectura implementada}\label{sec:arq}
+\subsection{Paquetes y responsabilidades}
+El código se organiza en un paquete por servidor, como exige RNF-08:
+\begin{itemize}
+\item \texttt{kernel}: \texttt{Kernel}, \texttt{Scheduler}, \texttt{InterruptController}, \texttt{IPCMessage}, \texttt{Server} y \texttt{PCB}. Es lo único que conoce a todos los servidores.
+\item \texttt{process}: \texttt{ProcessServer}, \texttt{BankerAlgorithm} y \texttt{Semaphore}.
+\item \texttt{memory}: \texttt{MemoryServer}, \texttt{MemoryManager} y \texttt{Partition}.
+\item \texttt{web}: \texttt{Api} y el adaptador Spring Boot, que traducen las peticiones HTTP a mensajes.
+\end{itemize}
+Los paquetes \texttt{process} y \texttt{memory} no se importan entre sí; una de las pruebas automáticas lo comprueba (RNF-01).
+
+\subsection{Flujo de un comando}
+La interfaz nunca invoca a un servidor. La clase \texttt{Api} convierte cada petición en un \texttt{IPCMessage} que entrega al Kernel, y este lo enruta al servidor receptor. Cuando un servidor necesita a otro, también envía un mensaje al Kernel. La figura~\ref{fig:crear} muestra la creación de un proceso: el \texttt{ProcessServer} solicita memoria al \texttt{MemoryServer} y solo encola el proceso en el planificador si la asignación tuvo éxito.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.62\textwidth]{figuras/seq_crear.png}
+\caption{Diagrama de secuencia de la creación de un proceso (\texttt{PROC\_CREATE}).}\label{fig:crear}
+\end{figure*}
+
+\subsection{Reloj, interrupciones y despacho}
+Cada tick del reloj levanta la interrupción \texttt{IRQ\_TIMER}. Su manejador avanza los temporizadores de los servidores (por ejemplo, la finalización de E/S) y ejecuta un paso del planificador (figura~\ref{fig:tick}). Los servidores se despachan desde el Kernel en cada tick, lo que hace la ejecución determinista y reproducible (RNF-04).
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.62\textwidth]{figuras/seq_tick.png}
+\caption{Diagrama de secuencia de un tick del reloj.}\label{fig:tick}
+\end{figure*}
+
+\subsection{Mensajes IPC}
+Los tipos de mensaje del Avance 1 se mantienen (\texttt{PROC\_CREATE}, \texttt{IPC\_SEND}, \texttt{IPC\_RECV}, \texttt{SEM\_WAIT}, \texttt{SEM\_SIGNAL}, \texttt{MEM\_ALLOC}, \texttt{MEM\_FREE}). El prototipo añadió los siguientes, que deben incorporarse al anexo de mensajes del informe del Avance 1: \texttt{PROC\_KILL}, \texttt{PROC\_EXIT}, \texttt{PROC\_IO}, \texttt{PROC\_BLOCK}, \texttt{PROC\_WAKE}, \texttt{PROC\_STATE}, \texttt{SEM\_CREATE}, \texttt{BANKER\_CONFIG}, \texttt{BANKER\_REGISTER}, \texttt{BANKER\_REQUEST}, \texttt{BANKER\_RELEASE}, \texttt{MEM\_CONFIG}, \texttt{MEM\_STATE} y los mensajes de control del núcleo \texttt{SCHED\_ENQUEUE}, \texttt{SCHED\_REMOVE} y \texttt{SCHED\_CONFIG}. Cada tipo tiene un único servidor receptor.
+
+\section{Módulo de Administración de Procesos}\label{sec:proc}
+\subsection{PCB y estados}
+Cada proceso se representa con un PCB con PID, estado (Nuevo, Listo, Ejecución, Bloqueado, Terminado), registros simulados PC, SP y ACC, prioridad, tiempo de CPU consumido, ráfaga restante y punteros a memoria (base y límite). En cada tick de CPU el PC y el tiempo de CPU aumentan en una unidad y el acumulador se actualiza, de modo que los registros cambian de forma observable. Al expropiar o bloquear un proceso se guarda su contexto, y se restaura al despacharlo. La figura~\ref{fig:pcb} muestra la tabla de PCB del prototipo.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/ui_pcb.png}
+\caption{Tabla de PCB con estados, registros simulados, punteros a memoria, tiempo de espera y de retorno.}\label{fig:pcb}
+\end{figure*}
+
+\subsection{Planificación y cambio de contexto}
+El planificador reside en el núcleo y admite cuatro algoritmos parametrizables:
+\begin{itemize}
+\item \textbf{Round Robin}, con quantum configurable.
+\item \textbf{Prioridades apropiativas} (0 es la mayor prioridad).
+\item \textbf{SJF}, no apropiativo, que elige la menor ráfaga total.
+\item \textbf{SRTF}, apropiativo, que elige la menor ráfaga restante.
+\end{itemize}
+Las expropiaciones se evalúan al cierre de cada tick; el proceso elegido entra a la CPU en el tick siguiente. Cuando el proceso despachado es distinto del anterior se paga un cambio de contexto de $k$ ticks configurables, durante los cuales la CPU no hace trabajo útil. El prototipo cuenta las conmutaciones y los ticks de overhead, y los dibuja en el diagrama de Gantt como franjas rayadas (figura~\ref{fig:cpu}). Si solo hay un proceso listo y es el mismo que ya corría, no hay cambio de contexto.
+
+La figura~\ref{fig:cpu} también muestra las colas: la cola de listos con la ráfaga restante de cada proceso y la cola de bloqueados con el motivo (E/S, IPC o semáforo). Un proceso puede declarar un evento de E/S: al alcanzar cierto tiempo de CPU se bloquea durante un número de ticks y luego vuelve a la cola de listos.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/ui_cpu.png}
+\caption{Creación de procesos, configuración del planificador, CPU, colas y diagrama de Gantt con cambios de contexto (Round Robin, $q{=}3$, un tick de cambio de contexto).}\label{fig:cpu}
+\end{figure*}
+
+\subsection{IPC entre procesos y semáforos}
+La comunicación entre procesos usa buzones por PID gestionados por el \texttt{ProcessServer}. \texttt{IPC\_RECV} sobre un buzón vacío bloquea al proceso, y un \texttt{IPC\_SEND} posterior lo despierta (figura~\ref{fig:ipc}). Los semáforos con nombre admiten \texttt{wait} y \texttt{signal} con cola de espera FIFO: un \texttt{wait} con valor no positivo bloquea al proceso, y \texttt{signal} despierta al primero de la cola. Al terminar un proceso se retira de las colas de espera y se liberan sus recursos.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figuras/seq_ipc.png}
+\caption{Bloqueo y despertar de un proceso mediante \texttt{IPC\_RECV} e \texttt{IPC\_SEND}.}\label{fig:ipc}
+\end{figure}
+
+\subsection{Algoritmo del Banquero}
+Se configura el vector de recursos totales y se registra el máximo de cada proceso. Una solicitud se concede solo si no excede la necesidad declarada (\textit{Need}), hay recursos disponibles y el estado resultante es seguro; en caso contrario se deniega con el motivo. La interfaz muestra las matrices Allocation, Max y Need, el vector disponible y una secuencia segura (figura~\ref{fig:banker}). Con el ejemplo clásico de cinco procesos y tres recursos $(10,5,7)$ \cite{silberschatz}, el prototipo concede la solicitud $(1,0,2)$ de P2 y deniega después la solicitud $(0,2,0)$ de P1 por conducir a un estado inseguro, como se espera.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/ui_ipc_banker.png}
+\caption{Buzones, semáforo con un proceso en espera y matrices del Banquero con estado seguro y secuencia segura.}\label{fig:banker}
+\end{figure*}
+
+\section{Módulo de Administración de Memoria}\label{sec:mem}
+El \texttt{MemoryServer} es el único dueño del \texttt{MemoryManager}; los demás módulos solo le envían mensajes. Soporta dos esquemas:
+\begin{itemize}
+\item \textbf{Estática}: particiones fijas definidas por el usuario. Cada proceso ocupa una partición completa, de modo que se produce fragmentación interna.
+\item \textbf{Dinámica}: una única partición libre inicial que se divide al asignar y se fusiona con las vecinas libres al liberar.
+\end{itemize}
+En ambos esquemas la política de selección es First-Fit (primer hueco suficiente), Best-Fit (el más ajustado) o Worst-Fit (el mayor). Se calculan dos métricas:
+\begin{equation}
+F_{int}=\sum_{p\ \text{ocupada}}(\text{tamaño}_p-\text{solicitado}_p),
+\end{equation}
+\begin{equation}
+F_{ext}=\begin{cases}0 & \text{si hay a lo sumo un hueco},\\ L-H_{max} & \text{en otro caso,}\end{cases}
+\end{equation}
+donde $L$ es la memoria libre total y $H_{max}$ el mayor hueco libre. $F_{ext}$ mide la memoria libre que no puede usarse como un solo bloque. Cuando se rechaza una solicitud, el mensaje indica si faltó memoria o si la causa fue la fragmentación externa. La figura~\ref{fig:mem} muestra el mapa de memoria con tres huecos tras terminar dos procesos y recibir cinco solicitudes nuevas con Best-Fit.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{figuras/ui_mem.png}
+\caption{Mapa de memoria dinámica con Best-Fit: tres huecos libres y fragmentación externa de 15\,KB (1,5\,\%).}\label{fig:mem}
+\end{figure*}
+
+\section{Evaluación experimental}\label{sec:eval}
+Los experimentos son reproducibles: el programa \texttt{Experiment} del repositorio imprime todos los valores de esta sección. No hay componentes aleatorios, por lo que cada ejecución produce los mismos resultados.
+
+\subsection{Comparación de algoritmos de planificación}
+Se usa la misma carga de cinco procesos con ráfagas 8, 4, 9, 5 y 3, prioridades 3, 1, 4, 2 y 5, que llegan en los ticks 0, 1, 2, 3 y 4, sin E/S y con 50\,KB cada uno. La tabla~\ref{tab:sched} muestra el tiempo promedio de espera y de retorno, el número de conmutaciones, los ticks de overhead y la utilización de la CPU hasta que termina el último proceso.
+
+\begin{table}[t]
+\caption{Algoritmos de planificación con la misma carga}\label{tab:sched}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.35cm}rrrrr@{}}
+\hline
+\textbf{Algoritmo} & \textbf{Espera} & \textbf{Retorno} & \textbf{Conm.} & \textbf{Overh.} & \textbf{CPU}\\\hline
+\multicolumn{6}{l}{\textit{Cambio de contexto = 0 tick}}\\
+Round Robin ($q{=}2$) & 17,4 & 20,2 & 15 & 0 & 100\%\\
+Round Robin ($q{=}4$) & 15,6 & 19,6 & 9 & 0 & 100\%\\
+Prioridades apropiativas & 11,2 & 15,8 & 6 & 0 & 100\%\\
+SJF (no apropiativo) & 9,8 & 14,6 & 5 & 0 & 100\%\\
+SRTF (apropiativo) & 9,0 & 13,6 & 6 & 0 & 100\%\\
+\hline
+\multicolumn{6}{l}{\textit{Cambio de contexto = 1 tick}}\\
+Round Robin ($q{=}2$) & 27,2 & 33,0 & 15 & 15 & 66\%\\
+Round Robin ($q{=}4$) & 19,6 & 25,4 & 9 & 9 & 76\%\\
+Prioridades apropiativas & 13,6 & 19,4 & 6 & 6 & 83\%\\
+SJF (no apropiativo) & 11,8 & 17,6 & 5 & 5 & 85\%\\
+SRTF (apropiativo) & 11,2 & 17,0 & 6 & 6 & 83\%\\
+\hline
+\end{tabular}
+\end{table}
+
+Con cambio de contexto gratuito, SRTF obtiene la menor espera (9,0) y el menor retorno (13,6), seguido de SJF; esto concuerda con la optimalidad de SRTF para el tiempo medio de espera \cite{silberschatz}. Round Robin queda al final porque reparte la CPU entre todos los procesos y retrasa a los cortos. Al cobrar un tick por cambio de contexto, el efecto se amplifica en Round Robin: con $q{=}2$ hay 15 conmutaciones y la utilización cae al 66\,\%, mientras que con $q{=}4$ hay 9 y la utilización es del 76\,\%. Un quantum pequeño mejora la respuesta, pero el overhead lo penaliza.
+
+\subsection{Asignación de memoria}
+Con 1\,000\,KB dinámicos se asignan cinco procesos (200, 300, 150, 100 y 200\,KB), se liberan el segundo y el cuarto y se solicitan 90, 280, 95, 45 y 130\,KB. Quedan los huecos de 300, 100 y 50\,KB. La tabla~\ref{tab:mem} resume el resultado.
+
+\begin{table}[t]
+\caption{Memoria dinámica: cinco solicitudes tras fragmentar}\label{tab:mem}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrrl@{}}
+\hline
+\textbf{Política} & \textbf{Acept.} & \textbf{Rech.} & \textbf{Mayor} & \textbf{Libre} & \textbf{$F_{ext}$}\\\hline
+First-Fit & 3 & 2 & 100 & 220 & 120\ KB (12,0\%)\\
+Best-Fit & 3 & 2 & 20 & 35 & 15\ KB (1,5\%)\\
+Worst-Fit & 3 & 2 & 100 & 220 & 120\ KB (12,0\%)\\
+\hline\end{tabular}
+\end{table}
+
+Las tres políticas aceptan tres solicitudes, pero con resultados distintos. First-Fit y Worst-Fit colocan los 90\,KB en el hueco de 300\,KB y dejan sin lugar a la solicitud de 280\,KB; terminan con 220\,KB libres en huecos pequeños ($F_{ext}=120$\,KB). Best-Fit coloca los 90\,KB en el hueco de 100\,KB, conserva el de 300\,KB para la solicitud grande y termina con solo 35\,KB libres ($F_{ext}=15$\,KB): usa el 96,5\,\% de la memoria frente al 78\,\% de las otras dos.
+
+Con memoria estática (particiones de 64, 128, 256 y 512\,KB y solicitudes de 50, 120, 200, 300 y 600\,KB) se obtiene la tabla~\ref{tab:stat}. La solicitud de 600\,KB nunca cabe, porque supera la mayor partición. Worst-Fit coloca la primera solicitud en la partición de 512\,KB y deja fuera a tres procesos, lo que muestra que una política pensada para huecos variables es mala con particiones fijas.
+
+\begin{table}[t]
+\caption{Memoria estática (64, 128, 256 y 512\,KB)}\label{tab:stat}
+\centering\footnotesize
+\begin{tabular}{@{}lrrrr@{}}
+\hline
+\textbf{Política} & \textbf{Acept.} & \textbf{Rech.} & \textbf{$F_{int}$} & \textbf{$F_{ext}$}\\\hline
+First-Fit & 4 & 1 & 290\ KB & 0\ KB\\
+Best-Fit & 4 & 1 & 290\ KB & 0\ KB\\
+Worst-Fit & 2 & 3 & 598\ KB & 64\ KB\\
+\hline\end{tabular}
+\end{table}
+
+\subsection{Rendimiento}
+Con 20 procesos activos, la capa de API del servidor procesa 126.005 ticks por segundo y una petición de un tick tarda 0,34 ms en promedio. La medición se hizo dentro del mismo proceso, sin red ni navegador; por lo tanto cubre el costo de la simulación, pero no la latencia de extremo a extremo exigida por RNF-03, que se medirá en la demostración.
+
+\section{Verificación}\label{sec:ver}
+Las verificaciones automáticas no requieren librerías externas (clase \texttt{SelfCheck}). La tabla~\ref{tab:tests} resume las 45 pruebas, todas exitosas. Entre ellas se comprueba que Round Robin con $q{=}2$ produce la secuencia 1\,1\,2\,2\,1\,1\,2\,2, que SJF no expropia y SRTF sí, que el Banquero reproduce el ejemplo del libro, que los huecos se fusionan al liberar, que dos ejecuciones iguales dan la misma traza y que dos sesiones del navegador tienen simulaciones independientes. Además se probó la interfaz en un navegador real con escenarios guionados, de donde provienen las capturas de este documento.
+
+\begin{table}[t]
+\caption{Pruebas automáticas por área}\label{tab:tests}
+\centering\footnotesize
+\begin{tabular}{@{}L{6.3cm}r@{}}
+\hline
+\textbf{Área} & \textbf{Pruebas}\\\hline
+Planificación (RR, prioridades, SJF, SRTF, cambio de contexto, E/S) & 10\\
+PCB (PC, tiempo de CPU, punteros a memoria) & 2\\
+IPC entre procesos y semáforos & 6\\
+Algoritmo del Banquero & 4\\
+Memoria (First/Best/Worst-Fit, estática, fragmentación) & 10\\
+Integración Procesos--Memoria por IPC & 4\\
+Aislamiento de paquetes y seguridad (RNF-01, RNF-07, RNF-08) & 4\\
+Reproducibilidad, límites y sesiones (RNF-04, RNF-10, RF-01, RF-09, RF-12) & 5\\
+\hline\end{tabular}
+\end{table}
+
+\section{Consistencia con el Avance 1}\label{sec:cons}
+La guía del proyecto penaliza cualquier contradicción entre requerimientos, diagramas y código. Tras contrastar el prototipo con el Avance 1 se corrigieron durante este avance varias discrepancias: un paquete por servidor (RNF-08), una simulación independiente por sesión del navegador (RNF-10), el máximo de 20 procesos simultáneos (RF-01), el contador de conmutaciones (RF-09) y los porcentajes de fragmentación (RF-12). La tabla~\ref{tab:desv} lista lo que sigue pendiente o difiere.
+
+\begin{table}[t]
+\caption{Diferencias con el Avance 1 y plan de cierre}\label{tab:desv}
+\centering\footnotesize
+\begin{tabular}{@{}L{1.55cm}L{3.3cm}L{2.5cm}@{}}
+\hline
+\textbf{Ref.} & \textbf{Prototipo actual} & \textbf{Plan}\\\hline
+RNF-02, RNF-03 & API REST con consulta periódica; sin WebSocket ni Thymeleaf & WebSocket (STOMP) o ajustar el informe\\
+RNF-03 & Rendimiento medido sin red & Medir con 20 procesos en la demostración\\
+RNF-05 & Formularios con validación del servidor, sin modales & Modales de parametrización\\
+RNF-06 & Sin persistencia & Entrega final (RF-26)\\
+RF-01 & Una ráfaga y un evento de E/S por proceso & Lista de ráfagas CPU/E-S\\
+RF-05 & Tabla con todos los PCB & Panel del proceso seleccionado\\
+Clases & Los servidores atienden mensajes con métodos privados; \texttt{Scheduler} expone \texttt{step}, \texttt{enqueue} y \texttt{remove} & Alinear nombres del diagrama de clases (RNF-09)\\
+Hilos & Servidores despachados por tick, sin un hilo por servidor & Documentar la decisión en el informe final\\\hline
+\end{tabular}
+\end{table}
+
+\section{Conclusiones y siguientes pasos}
+El prototipo demuestra la arquitectura propuesta: el Kernel enruta mensajes y planifica, y los servidores de Procesos y Memoria cooperan sin conocerse. Los experimentos reproducen los resultados esperados de la teoría: SRTF minimiza la espera, el overhead castiga a un quantum pequeño y Best-Fit reduce la fragmentación externa en la carga evaluada. Los resultados de Best-Fit dependen de la carga y no son una regla general.
+
+Para la entrega final falta construir los módulos de Archivos, E/S (disco, DMA y red) y Seguridad con su persistencia, cerrar las diferencias de la tabla~\ref{tab:desv} y preparar la demostración en vivo con los escenarios de este informe.
+
+\begin{thebibliography}{1}
+\bibitem{silberschatz} A. Silberschatz, P. B. Galvin y G. Gagne, \textit{Operating System Concepts}, 10.ª ed. Hoboken, NJ: Wiley, 2018.
+\bibitem{tanenbaum} A. S. Tanenbaum y H. Bos, \textit{Modern Operating Systems}, 4.ª ed. Boston, MA: Pearson, 2015.
+\bibitem{liedtke} J. Liedtke, ``On $\mu$-kernel construction,'' en \textit{Proc. 15th ACM Symp. Operating Systems Principles (SOSP)}, 1995, pp. 237--250.
+\end{thebibliography}
+\end{document}

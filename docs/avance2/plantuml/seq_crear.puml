@@ -1,0 +1,45 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 10
+skinparam BoxPadding 6
+skinparam monochrome false
+skinparam sequence {
+  ParticipantBackgroundColor #EAF0FB
+  ParticipantBorderColor #2457d6
+  LifeLineBorderColor #8a93a6
+  ArrowColor #1c2230
+}
+hide footbox
+participant "Interfaz web" as UI
+participant "Api" as API
+participant "Kernel" as K
+participant "ProcessServer" as PS
+participant "MemoryServer" as MS
+UI -> API : POST /api/process
+API -> K : send(PROC_CREATE)
+K -> PS : PROC_CREATE
+activate PS
+PS -> PS : valida y crea PCB (NUEVO)
+PS -> K : MEM_ALLOC {pid, size}
+K -> MS : MEM_ALLOC
+activate MS
+MS -> MS : MemoryManager.allocate()
+MS -> K : MEM_ALLOC_REPLY {ok, base, limit}
+deactivate MS
+K -> PS : MEM_ALLOC_REPLY
+alt memoria asignada
+  PS -> K : SCHED_ENQUEUE {pcb}
+  note right of K : Scheduler.enqueue()\nPCB pasa a LISTO
+  PS -> K : PROC_CREATE_REPLY {ok, pid}
+else sin hueco suficiente
+  PS -> PS : PCB TERMINADO\n(motivo: sin memoria)
+  PS -> K : PROC_CREATE_REPLY {ok=false, error}
+end
+deactivate PS
+K --> API : respuesta
+API --> UI : JSON con el estado
+@enduml

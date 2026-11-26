@@ -1,0 +1,34 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam sequenceMessageAlign center
+skinparam ParticipantPadding 10
+skinparam BoxPadding 6
+skinparam monochrome false
+skinparam sequence {
+  ParticipantBackgroundColor #EAF0FB
+  ParticipantBorderColor #2457d6
+  LifeLineBorderColor #8a93a6
+  ArrowColor #1c2230
+}
+hide footbox
+participant "Proceso A\n(PID 1)" as A
+participant "Kernel" as K
+participant "ProcessServer" as PS
+participant "Proceso B\n(PID 2)" as B
+B -> K : IPC_RECV
+K -> PS : IPC_RECV
+PS -> PS : buzón de B vacio
+PS -> K : SCHED_REMOVE {pid 2}
+note right of PS : PCB de B: BLOQUEADO (IPC)
+A -> K : IPC_SEND {dst 2, "hola"}
+K -> PS : IPC_SEND
+PS -> PS : encola el mensaje en el buzón de B
+PS -> K : SCHED_ENQUEUE {pcb B}
+note right of PS : PCB de B: LISTO
+B -> K : IPC_RECV
+K -> PS : IPC_RECV
+PS --> B : entrega "PID 1: hola"
+@enduml
