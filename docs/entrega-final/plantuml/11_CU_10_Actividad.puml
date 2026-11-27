@@ -1,0 +1,25 @@
+@startuml
+title CU-10 Transferir datos por DMA con interrupción
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El proceso pide una E/S de bloque y pasa a Bloqueado;
+:El IOServer programa el DMAController (dispositivo, dirección y cantidad);
+if (¿La región pertenece al proceso?) then (sí)
+else (no)
+  :Auditar la violación de memoria y abortar;
+  stop
+endif
+:El DMAController copia los datos sin usar la CPU;
+if (¿La transferencia falla?) then (sí)
+else (no)
+  :Levantar una interrupción de error;
+  stop
+endif
+:Al terminar levanta una interrupción;
+:El InterruptController despacha y el proceso pasa a Listo;
+stop
+@enduml

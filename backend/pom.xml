@@ -10,7 +10,7 @@
   </parent>
   <groupId>edu.udistrital</groupId>
   <artifactId>minikernel-web-so</artifactId>
-  <version>0.2.0</version>
+  <version>1.0.0</version>
   <name>Minikernel Web SO</name>
   <properties>
     <java.version>17</java.version>
@@ -19,6 +19,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
     </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>

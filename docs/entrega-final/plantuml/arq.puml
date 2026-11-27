@@ -1,0 +1,42 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+skinparam componentStyle rectangle
+package "Cliente web" {
+  [Pestanas HTML CSS JS] as UI
+}
+package "Capa web" {
+  [ApiController Spring Boot] as AC
+  [Api REST con sesion X-Session] as API
+}
+package "Microkernel" {
+  [Kernel reloj planificador y enrutador IPC] as K
+  [InterruptController] as IC
+}
+package "Servidores en espacio de usuario" {
+  [ProcessServer] as PS
+  [MemoryServer] as MS
+  [FileServer] as FS
+  [IOServer] as IO
+  [SecurityServer] as SS
+}
+database "H2 via JDBC" as DB
+UI --> AC : REST y sondeo
+AC --> API
+API --> K : IPCMessage
+K --> PS
+K --> MS
+K --> FS
+K --> IO
+K --> SS
+IC --> K : IRQ
+PS ..> SS : SEC_CHECK
+MS ..> SS : SEC_CHECK
+FS ..> SS : SEC_CHECK
+IO ..> SS : SEC_CHECK
+SS --> DB : usuarios y auditoria
+FS --> DB : sistema de archivos
+IO --> DB : disco
+@enduml

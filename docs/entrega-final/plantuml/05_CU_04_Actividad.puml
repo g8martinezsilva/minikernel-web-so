@@ -1,0 +1,25 @@
+@startuml
+title CU-04 Verificar estado seguro (Banquero)
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario define Available, Max y Allocation;
+:El sistema calcula la matriz Need = Max − Allocation;
+:Un proceso hace una solicitud (Request);
+if (¿Request ≤ Need y ≤ Available?) then (sí)
+else (no)
+  :Rechazar o hacer esperar la solicitud;
+  stop
+endif
+:El BankerAlgorithm simula la asignación y prueba la seguridad;
+if (¿El estado resultante es seguro?) then (sí)
+else (no)
+  :Revertir la simulación y bloquear al proceso;
+  stop
+endif
+:La interfaz muestra las matrices y la secuencia segura;
+stop
+@enduml

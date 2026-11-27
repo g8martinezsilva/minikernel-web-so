@@ -1,0 +1,20 @@
+@startuml
+title CU-09 Planificar el brazo de disco
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario fija cilindros, pistas, sectores y rpm y se guarda la configuración;
+:El usuario carga la cola de cilindros y la posición inicial;
+if (¿Cilindros dentro del rango?) then (sí)
+else (no)
+  :Rechazar las solicitudes inválidas;
+  stop
+endif
+:El usuario elige FCFS, SSTF, SCAN o C-SCAN;
+:El DeviceDriver calcula el orden y el movimiento del brazo;
+:La interfaz anima el brazo y muestra las métricas;
+stop
+@enduml

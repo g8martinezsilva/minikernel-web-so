@@ -1,0 +1,23 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+[*] --> Login
+state Login : Modal de inicio de sesion
+state Procesos : Crear proceso, planificador, Gantt, PCB, IPC, semaforos, Banquero
+state Memoria : Esquema, First/Best/Worst-Fit, fragmentacion
+state Archivos : Formateo FAT/inodos, CRUD, arbol, mapa de bloques
+state ES : Disco y brazo, DMA, interrupciones, sockets
+state Seguridad : Usuarios, su, ACL, auditoria
+state Registros : IPCMessage y log del kernel
+Login --> Procesos : SEC_LOGIN correcto
+Procesos --> Memoria
+Memoria --> Archivos
+Archivos --> ES
+ES --> Seguridad
+Seguridad --> Registros
+Registros --> Procesos
+Procesos --> Login : Salir o Reiniciar
+note right of Memoria : Desde la barra de pestanas se puede ir de cualquier pestana a cualquier otra
+@enduml

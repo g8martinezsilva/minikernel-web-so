@@ -1,0 +1,24 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+participant "Api" as A
+participant "ProcessServer" as P
+participant "IOServer" as I
+participant "Kernel" as K
+A -> P : PROC_DMA(pid, dispositivo, tamaño)
+P -> P : valida región de memoria del PID
+P -> I : IO_DMA(pid, dirección, tamaño)
+I -> I : DMAController.enqueue()
+I --> P : ok (ticks estimados)
+P -> P : PID -> BLOQUEADO (DMA)
+note over K : la CPU ejecuta a otros procesos
+loop cada tick
+  K -> I : onTick(): DMA transfiere KB
+end
+I -> K : IRQ(14, pid)
+K -> K : InterruptController.dispatch()\nmanejador onDeviceIrq()
+K -> P : IO_DONE(pid)
+P -> P : PID -> LISTO
+@enduml

@@ -2,6 +2,9 @@ package edu.udistrital.minikernel.dev;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import edu.udistrital.minikernel.persistence.JdbcPersistence;
+import edu.udistrital.minikernel.persistence.MemoryPersistence;
+import edu.udistrital.minikernel.persistence.Persistence;
 import edu.udistrital.minikernel.web.Api;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -15,7 +18,15 @@ public class DevServer {
     public static void main(String[] args) throws IOException {
         int port = args.length > 0 ? Integer.parseInt(args[0]) : 8080;
         Path root = Path.of(args.length > 1 ? args[1] : "../frontend").toAbsolutePath().normalize();
-        Api api = new Api();
+        Persistence persistence;
+        try {
+            persistence = new JdbcPersistence("jdbc:h2:file:./data/minikernel");
+            System.out.println("Persistencia: H2 en ./data/minikernel");
+        } catch (IllegalStateException e) {
+            persistence = new MemoryPersistence();
+            System.out.println("Persistencia: en memoria (H2 no disponible: " + e.getMessage() + ")");
+        }
+        Api api = new Api(persistence);
         HttpServer srv = HttpServer.create(new InetSocketAddress(port), 0);
         srv.createContext("/", ex -> {
             String path = ex.getRequestURI().getPath();

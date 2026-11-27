@@ -1,0 +1,19 @@
+@startuml
+title CU-14 Consultar la auditoría de seguridad
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario abre la consola de auditoría;
+if (¿El usuario tiene rol Root?) then (sí)
+else (no)
+  :Denegar y registrar el intento;
+  stop
+endif
+:El SecurityServer recupera los eventos guardados;
+:El usuario aplica filtros (tipo, usuario, rango de ticks);
+:La interfaz muestra la tabla de eventos;
+stop
+@enduml

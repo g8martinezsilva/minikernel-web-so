@@ -20,6 +20,7 @@ public class PCB {
     public boolean ioDone;
     public String blockedOn;
     public String endReason;
+    public String owner = "?";
     public long arrival, finish = -1;
     public int waitTicks;
     private int savedPc, savedAcc;
@@ -40,7 +41,7 @@ public class PCB {
         m.put("pc", pc); m.put("sp", sp); m.put("acc", acc);
         m.put("priority", priority); m.put("cpuTime", cpuTime); m.put("burst", burst); m.put("remaining", remaining);
         m.put("memBase", memBase); m.put("memLimit", memLimit); m.put("memRequested", memRequested);
-        m.put("blockedOn", blockedOn); m.put("endReason", endReason);
+        m.put("owner", owner); m.put("blockedOn", blockedOn); m.put("endReason", endReason);
         m.put("arrival", arrival); m.put("finish", finish); m.put("waitTicks", waitTicks);
         m.put("turnaround", finish >= 0 ? finish - arrival : null);
         return m;

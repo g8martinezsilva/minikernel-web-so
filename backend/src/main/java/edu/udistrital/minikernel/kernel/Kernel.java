@@ -19,9 +19,16 @@ public final class Kernel {
     private final Deque<String> eventLog = new ArrayDeque<>();
     private final Scheduler scheduler = new Scheduler(this);
     private final InterruptController irq = new InterruptController();
+    private final Map<Integer, String> irqNames = new LinkedHashMap<>();
+    private final Map<Integer, Integer> irqCount = new HashMap<>();
+    private IPCMessage currentIrq;
 
     public Kernel() {
         irq.register(InterruptController.IRQ_TIMER, this::onTimer);
+        irqNames.put(InterruptController.IRQ_TIMER, "TEMPORIZADOR");
+        irqNames.put(11, "RED"); irqNames.put(14, "DISCO");
+        irq.register(11, this::onDeviceIrq);
+        irq.register(14, this::onDeviceIrq);
     }
 
     public void register(Server s) { s.attach(this); servers.put(s.name(), s); }
@@ -82,11 +89,35 @@ public final class Kernel {
                         m.getInt("quantum", 4), m.getInt("ctx", 1));
                 log("Kernel", "Planificador: " + m.getStr("algorithm", "RR"));
                 break;
+            case "IRQ":   // un controlador de dispositivo levanta una interrupcion
+                currentIrq = m;
+                irq.raise(m.getInt("irq", -1));
+                irq.dispatch();
+                currentIrq = null;
+                break;
             default: log("Kernel", "Mensaje no soportado: " + m.type);
         }
     }
 
+    /** Manejador de interrupciones de dispositivo: registra la IRQ y avisa al proceso que esperaba (IO_DONE). */
+    private void onDeviceIrq() {
+        if (currentIrq == null) return;
+        int n = currentIrq.getInt("irq", -1), pid = currentIrq.getInt("pid", 0);
+        irqCount.merge(n, 1, Integer::sum);
+        log("Kernel", "IRQ " + n + " (" + irqNames.getOrDefault(n, "?") + ") atendida" + (pid > 0 ? " para PID " + pid : ""));
+        if (pid > 0) send(new IPCMessage("KERNEL", "ProcessServer", "IO_DONE", IPCMessage.map("pid", pid, "device", irqNames.getOrDefault(n, "E/S"))));
+    }
+
+    /** Vector de interrupciones con el numero de veces atendida cada una. */
+    public List<Map<String, Object>> irqTable() {
+        List<Map<String, Object>> l = new ArrayList<>();
+        for (Map.Entry<Integer, String> e : irqNames.entrySet())
+            l.add(IPCMessage.map("irq", e.getKey(), "device", e.getValue(), "count", irqCount.getOrDefault(e.getKey(), 0)));
+        return l;
+    }
+
     private void onTimer() {
+        irqCount.merge(InterruptController.IRQ_TIMER, 1, Integer::sum);
         for (Server s : servers.values()) s.onTick(clock);
         pump();
         scheduler.step(clock);

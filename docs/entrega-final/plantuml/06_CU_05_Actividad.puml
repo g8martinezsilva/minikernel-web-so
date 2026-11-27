@@ -1,0 +1,25 @@
+@startuml
+title CU-05 Asignar memoria
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario configura el esquema (estático o dinámico) y el algoritmo;
+:Un proceso solicita N KB con MEM_ALLOC al MemoryServer;
+if (¿Tamaño válido (> 0 y ≤ total)?) then (sí)
+else (no)
+  :Rechazar la solicitud;
+  stop
+endif
+:El MemoryManager busca partición o hueco según el algoritmo;
+if (¿Hay partición o hueco suficiente?) then (sí)
+else (no)
+  :Responder error; el proceso espera;
+  stop
+endif
+:Se asigna y se actualiza el mapa y los punteros del PCB;
+:El MemoryServer responde la confirmación por IPC;
+stop
+@enduml

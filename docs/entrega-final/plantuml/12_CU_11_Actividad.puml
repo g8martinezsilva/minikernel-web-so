@@ -1,0 +1,24 @@
+@startuml
+title CU-11 Enviar y recibir paquetes (socket simulado)
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El proceso emisor escribe datos en su socket;
+:El IOServer coloca el paquete en el buffer de salida;
+if (¿Hay espacio en el buffer de salida?) then (sí)
+else (no)
+  :Bloquear al emisor hasta que haya espacio;
+  stop
+endif
+:La interfaz de red lo entrega al buffer de entrada del destino;
+if (¿Existe el socket destino?) then (sí)
+else (no)
+  :Descartar el paquete y registrar;
+  stop
+endif
+:El proceso receptor lee y se actualizan los contadores;
+stop
+@enduml

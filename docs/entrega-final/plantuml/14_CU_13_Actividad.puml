@@ -1,0 +1,20 @@
+@startuml
+title CU-13 Verificar permisos (ACL)
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:Un servidor recibe una solicitud (ejecutar, memoria o archivo);
+:Envía SEC_CHECK con usuario, recurso y operación;
+:El SecurityController busca la entrada en la ACL;
+if (¿La ACL permite la operación?) then (sí)
+else (no)
+  :Denegar y auditar acceso no autorizado;
+  stop
+endif
+:Devuelve permitir o denegar al servidor;
+:El servidor continúa o rechaza la operación;
+stop
+@enduml

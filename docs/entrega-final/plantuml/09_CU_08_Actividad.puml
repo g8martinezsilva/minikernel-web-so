@@ -1,0 +1,24 @@
+@startuml
+title CU-08 Formatear el sistema de archivos
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario elige el tipo (FAT o inodos) y el tamaño de bloque;
+if (¿El usuario tiene rol Root?) then (sí)
+else (no)
+  :Denegar y registrar el intento de escalamiento;
+  stop
+endif
+:La interfaz pide confirmar, porque se borrarán los datos;
+if (¿Confirma el formateo?) then (sí)
+else (no)
+  :Cancelar sin cambios;
+  stop
+endif
+:El FileManager calcula los bloques y crea la tabla y la raíz;
+:La nueva estructura se guarda en la base de datos;
+stop
+@enduml

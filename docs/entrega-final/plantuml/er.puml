@@ -1,0 +1,64 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+hide circles
+entity users {
+  * session_id : VARCHAR(64) <<PK>>
+  * username : VARCHAR(32) <<PK>>
+  --
+  salt : VARCHAR(32)
+  pass_hash : VARCHAR(64)
+  role : ROOT / STANDARD / GUEST
+}
+entity audit_log {
+  * id : BIGINT <<PK>>
+  --
+  session_id : VARCHAR(64)
+  tick : BIGINT
+  username : VARCHAR(32)
+  event : VARCHAR(40)
+  resource : VARCHAR(160)
+  outcome : VARCHAR(16)
+}
+entity disk_config {
+  * session_id : VARCHAR(64) <<PK>>
+  --
+  cylinders, heads, sectors, rpm : INT
+  seek_ms : DOUBLE
+  algorithm : VARCHAR(10)
+  head_pos : INT
+}
+entity fs_config {
+  * session_id : VARCHAR(64) <<PK>>
+  --
+  fs_type : FAT / INODE
+  block_size : INT
+  total_blocks : INT
+}
+entity fs_node {
+  * session_id : VARCHAR(64) <<PK>>
+  * id : INT <<PK>>
+  --
+  parent_id : INT <<FK>>
+  name : VARCHAR(32)
+  type : FILE / DIR
+  size : INT
+  created_tick, modified_tick : BIGINT
+  owner_name : VARCHAR(32)
+  perms : VARCHAR(9)
+  content : CLOB
+  indirect_block : INT
+}
+entity fs_node_block {
+  * session_id : VARCHAR(64) <<PK>>
+  * node_id : INT <<PK, FK>>
+  * seq : INT <<PK>>
+  --
+  block_no : INT
+}
+fs_node ||--o{ fs_node : parent_id
+fs_node ||--o{ fs_node_block : bloques
+fs_config ||..o{ fs_node : misma sesion
+@enduml

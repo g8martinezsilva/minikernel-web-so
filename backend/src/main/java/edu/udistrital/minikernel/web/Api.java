@@ -5,8 +5,14 @@ import static edu.udistrital.minikernel.kernel.IPCMessage.map;
 import edu.udistrital.minikernel.kernel.IPCMessage;
 import edu.udistrital.minikernel.web.Json;
 import edu.udistrital.minikernel.kernel.Kernel;
+import edu.udistrital.minikernel.file.FileServer;
+import edu.udistrital.minikernel.io.IOServer;
 import edu.udistrital.minikernel.memory.MemoryServer;
+import edu.udistrital.minikernel.persistence.MemoryPersistence;
+import edu.udistrital.minikernel.persistence.Persistence;
+import edu.udistrital.minikernel.persistence.Store;
 import edu.udistrital.minikernel.process.ProcessServer;
+import edu.udistrital.minikernel.security.SecurityServer;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -28,12 +34,19 @@ public class Api {
     private Kernel kernel;
     private String sessionId;
 
-    public Api() { }
+    private final Persistence persistence;
 
-    private static Kernel newKernel() {
+    public Api() { this(new MemoryPersistence()); }
+    public Api(Persistence persistence) { this.persistence = persistence; }
+
+    private Kernel newKernel() {
+        Store store = persistence.forSession(sessionId);
         Kernel k = new Kernel();
+        k.register(new SecurityServer(store));
         k.register(new ProcessServer());
         k.register(new MemoryServer());
+        k.register(new FileServer(store));
+        k.register(new IOServer(store));
         return k;
     }
 
@@ -62,6 +75,8 @@ public class Api {
                     if (!alg.matches("RR|PRIORIDAD|SJF|SRTF")) return err(400, "Algoritmo invalido");
                     int q = num(b, "quantum", 4), c = num(b, "ctx", 1);
                     if (q < 1 || q > 50 || c < 0 || c > 10) return err(400, "Quantum 1-50 y cambio de contexto 0-10");
+                    IPCMessage chk = kernel.request("SecurityServer", "SEC_CHECK", map("resource", "PROC", "op", "config"));
+                    if (chk == null || !Boolean.TRUE.equals(chk.payload.get("allow"))) return new Result(403, Json.write(map("ok", false, "denied", true, "error", chk == null ? "Sin respuesta" : chk.getStr("reason", "Acceso denegado"))));
                     kernel.send(new IPCMessage("UI", "KERNEL", "SCHED_CONFIG", map("algorithm", alg, "quantum", q, "ctx", c)));
                     kernel.pump();
                     return ok(snapshot());
@@ -80,6 +95,33 @@ public class Api {
                 case "/api/banker/request": return forward("ProcessServer", "BANKER_REQUEST", b);
                 case "/api/banker/release": return forward("ProcessServer", "BANKER_RELEASE", b);
                 case "/api/memory/config": return forward("MemoryServer", "MEM_CONFIG", b);
+                case "/api/process/dma": return forward("ProcessServer", "PROC_DMA", b);
+                case "/api/process/net/bind": return forward("ProcessServer", "PROC_NET_BIND", b);
+                case "/api/process/net/send": return forward("ProcessServer", "PROC_NET_SEND", b);
+                case "/api/process/net/recv": return forward("ProcessServer", "PROC_NET_RECV", b);
+                case "/api/process/io": return forward("ProcessServer", "PROC_IO", b);
+                case "/api/memory/access": return forward("MemoryServer", "MEM_ACCESS", b);
+                case "/api/login": return forward("SecurityServer", "SEC_LOGIN", b);
+                case "/api/logout": return forward("SecurityServer", "SEC_LOGOUT", b);
+                case "/api/su": return forward("SecurityServer", "SEC_SU", b);
+                case "/api/user/create": return forward("SecurityServer", "SEC_USER_CREATE", b);
+                case "/api/audit": return forward("SecurityServer", "SEC_AUDIT_QUERY", b);
+                case "/api/db/reset": {
+                    IPCMessage chk = kernel.request("SecurityServer", "SEC_CHECK", map("resource", "SEC", "op", "users"));
+                    if (chk == null || !Boolean.TRUE.equals(chk.payload.get("allow"))) return new Result(403, Json.write(map("ok", false, "denied", true, "error", chk == null ? "Sin respuesta" : chk.getStr("reason", "Acceso denegado"))));
+                    kernel.request("SecurityServer", "SEC_RESET", null);
+                    reset();
+                    return ok(snapshot());
+                }
+                case "/api/fs/create": return forward("FileServer", "FS_CREATE", b);
+                case "/api/fs/read": return forward("FileServer", "FS_READ", b);
+                case "/api/fs/write": return forward("FileServer", "FS_WRITE", b);
+                case "/api/fs/rename": return forward("FileServer", "FS_RENAME", b);
+                case "/api/fs/delete": return forward("FileServer", "FS_DELETE", b);
+                case "/api/fs/chmod": return forward("FileServer", "FS_CHMOD", b);
+                case "/api/fs/format": return forward("FileServer", "FS_FORMAT", b);
+                case "/api/io/config": return forward("IOServer", "IO_CONFIG", b);
+                case "/api/io/disk": return forward("IOServer", "IO_DISK", b);
                 default: return err(404, "Ruta no encontrada");
             }
         } catch (RuntimeException e) {
@@ -93,7 +135,8 @@ public class Api {
         if (r != null) out.putAll(r.payload);
         out.put("state", snapshot());
         boolean good = r != null && Boolean.TRUE.equals(r.payload.get("ok"));
-        return new Result(good || (r != null && r.payload.containsKey("granted")) ? 200 : 422, Json.write(out));
+        boolean denied = r != null && Boolean.TRUE.equals(r.payload.get("denied"));
+        return new Result(good || (r != null && r.payload.containsKey("granted")) ? 200 : denied ? 403 : 422, Json.write(out));
     }
 
     private Map<String, Object> snapshot() {
@@ -102,6 +145,10 @@ public class Api {
         s.put("scheduler", kernel.scheduler().state());
         s.put("processes", kernel.request("ProcessServer", "PROC_STATE", null).payload);
         s.put("memory", kernel.request("MemoryServer", "MEM_STATE", null).payload);
+        s.put("security", kernel.request("SecurityServer", "SEC_STATE", null).payload);
+        s.put("files", kernel.request("FileServer", "FS_STATE", null).payload);
+        s.put("io", kernel.request("IOServer", "IO_STATE", null).payload);
+        s.put("irq", kernel.irqTable());
         s.put("ipcLog", kernel.ipcLog());
         s.put("log", kernel.eventLog());
         return s;

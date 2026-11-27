@@ -27,25 +27,87 @@ public class ProcessServer extends Server {
 
     @Override
     public void handle(IPCMessage m) {
+        if (forwarded.containsKey(m.corr) && m.type.endsWith("_REPLY")) { relay(m); return; }
         switch (m.type) {
-            case "PROC_CREATE": create(m); break;
+            case "PROC_CREATE": guard(m, "PROC", "create", null, null, r -> create(m, r.getStr("user", "?"))); break;
             case "MEM_ALLOC_REPLY": memReply(m); break;
-            case "PROC_KILL": kill(m); break;
+            case "PROC_KILL": ownerGuard(m, "kill", () -> kill(m)); break;
             case "PROC_EXIT": finish(pcb(m.getInt("pid", -1)), "Finalizo su rafaga"); break;
             case "PROC_IO": ioBlock(m); break;
-            case "PROC_BLOCK": manualBlock(m); break;
-            case "PROC_WAKE": manualWake(m); break;
-            case "IPC_SEND": ipcSend(m); break;
-            case "IPC_RECV": ipcRecv(m); break;
-            case "SEM_CREATE": semCreate(m); break;
-            case "SEM_WAIT": semWait(m); break;
-            case "SEM_SIGNAL": semSignal(m); break;
-            case "BANKER_CONFIG": bankerConfig(m); break;
-            case "BANKER_REGISTER": bankerRegister(m); break;
-            case "BANKER_REQUEST": bankerRequest(m); break;
-            case "BANKER_RELEASE": bankerRelease(m); break;
+            case "PROC_BLOCK": ownerGuard(m, "block", () -> manualBlock(m)); break;
+            case "PROC_WAKE": ownerGuard(m, "wake", () -> manualWake(m)); break;
+            case "IPC_SEND": syncGuard(m, () -> ipcSend(m)); break;
+            case "IPC_RECV": syncGuard(m, () -> ipcRecv(m)); break;
+            case "SEM_CREATE": syncGuard(m, () -> semCreate(m)); break;
+            case "SEM_WAIT": syncGuard(m, () -> semWait(m)); break;
+            case "SEM_SIGNAL": syncGuard(m, () -> semSignal(m)); break;
+            case "BANKER_CONFIG": syncGuard(m, () -> bankerConfig(m)); break;
+            case "BANKER_REGISTER": syncGuard(m, () -> bankerRegister(m)); break;
+            case "BANKER_REQUEST": syncGuard(m, () -> bankerRequest(m)); break;
+            case "BANKER_RELEASE": syncGuard(m, () -> bankerRelease(m)); break;
+            case "PROC_DMA": dma(m); break;
+            case "PROC_NET_BIND": net(m, "NET_BIND"); break;
+            case "PROC_NET_SEND": net(m, "NET_SEND"); break;
+            case "PROC_NET_RECV": net(m, "NET_RECV"); break;
+            case "IO_DONE": ioDone(m); break;
             case "PROC_STATE": reply(m, state()); break;
             default: log("Mensaje no soportado: " + m.type);
+        }
+    }
+
+    // ---- Seguridad y pasarela hacia E/S -----------------------------------------------
+    private void syncGuard(IPCMessage m, Runnable r) { guard(m, "PROC", "sync", null, null, x -> r.run()); }
+
+    private void ownerGuard(IPCMessage m, String op, Runnable r) {
+        PCB p = live(m.getInt("pid", -1));
+        if (p == null) { fail(m, "PID inexistente o ya terminado"); return; }
+        guard(m, "PROC", op, p.owner, null, x -> r.run());
+    }
+
+    private static final class Fwd {
+        final IPCMessage orig; final java.util.function.Consumer<IPCMessage> hook;
+        Fwd(IPCMessage orig, java.util.function.Consumer<IPCMessage> hook) { this.orig = orig; this.hook = hook; }
+    }
+    private final Map<Long, Fwd> forwarded = new HashMap<>();
+
+    private void forward(IPCMessage orig, String to, String type, Map<String, Object> payload, java.util.function.Consumer<IPCMessage> hook) {
+        IPCMessage fm = new IPCMessage(name, to, type, payload);
+        kernel.send(fm);
+        forwarded.put(fm.id, new Fwd(orig, hook));
+    }
+
+    private void relay(IPCMessage r) {
+        Fwd f = forwarded.remove(r.corr);
+        if (f.hook != null) f.hook.accept(r);
+        reply(f.orig, r.payload);
+    }
+
+    private void dma(IPCMessage m) {
+        PCB p = live(m.getInt("pid", -1));
+        int size = m.getInt("size", 0), off = m.getInt("offset", 0);
+        if (p == null || p.memBase < 0) { fail(m, "PID inexistente, terminado o sin memoria"); return; }
+        if (p.state == PCB.State.BLOQUEADO) { fail(m, "El proceso ya esta bloqueado"); return; }
+        if (size < 1 || off < 0) { fail(m, "Tamano y desplazamiento invalidos"); return; }
+        if (off + size > p.memLimit) {
+            audit("MEM_VIOLACION", "DMA PID " + p.pid + " " + size + " KB en +" + off + " excede su region de " + p.memLimit + " KB", "DENEGADO");
+            reply(m, map("ok", false, "violation", true, "error", "Violacion de memoria: la transferencia excede la region del proceso (" + p.memLimit + " KB)"));
+            return;
+        }
+        forward(m, "IOServer", "IO_DMA", map("pid", p.pid, "device", m.getStr("device", "DISCO"), "addr", p.memBase + off, "size", size),
+                r -> { if (Boolean.TRUE.equals(r.payload.get("ok")) && live(p.pid) != null) block(p, "DMA"); });
+    }
+
+    private void net(IPCMessage m, String type) {
+        PCB p = live(m.getInt("pid", -1));
+        if (p == null) { fail(m, "PID inexistente o terminado"); return; }
+        forward(m, "IOServer", type, new LinkedHashMap<>(m.payload), null);
+    }
+
+    private void ioDone(IPCMessage m) {
+        PCB p = pcb(m.getInt("pid", -1));
+        if (p != null && p.state == PCB.State.BLOQUEADO && "DMA".equals(p.blockedOn)) {
+            log("PID " + p.pid + " desbloqueado por interrupcion de " + m.getStr("device", "E/S"));
+            makeReady(p);
         }
     }
 
@@ -53,7 +115,7 @@ public class ProcessServer extends Server {
     private PCB live(int pid) { PCB p = pcb(pid); return p == null || p.state == PCB.State.TERMINADO ? null : p; }
     private void fail(IPCMessage m, String why) { reply(m, map("ok", false, "error", why)); }
 
-    private void create(IPCMessage m) {
+    private void create(IPCMessage m, String user) {
         int burst = m.getInt("burst", 0), prio = m.getInt("priority", 5), mem = m.getInt("memory", 0);
         int ioAt = m.getInt("ioAt", 0), ioTicks = m.getInt("ioTicks", 0);
         if (burst < 1 || burst > 500) { fail(m, "La rafaga debe estar entre 1 y 500 ticks"); return; }
@@ -68,10 +130,11 @@ public class ProcessServer extends Server {
         int pid = nextPid++;
         String name = m.getStr("name", "").trim();
         PCB p = new PCB(pid, name.isEmpty() ? "app" + pid : name, burst, prio, mem, ioAt, ioTicks, kernel.clock());
+        p.owner = user;
         pcbTable.put(pid, p);
         pendingCreate.put(pid, m);
         log("Crea PID " + pid + " (" + p.name + "), solicita " + mem + " KB");
-        send("MemoryServer", "MEM_ALLOC", map("pid", pid, "size", mem));
+        send("MemoryServer", "MEM_ALLOC", map("pid", pid, "size", mem, "owner", user));
     }
 
     private void memReply(IPCMessage r) {
@@ -107,6 +170,7 @@ public class ProcessServer extends Server {
         for (Semaphore s : semaphores.values()) s.waiting.remove(p);
         banker.release(p.pid);
         send("MemoryServer", "MEM_FREE", map("pid", p.pid));
+        send("IOServer", "IO_CLOSE", map("pid", p.pid));
         log("PID " + p.pid + " terminado: " + reason);
     }
 

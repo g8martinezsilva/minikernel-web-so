@@ -1,0 +1,328 @@
+@startuml
+title Diagrama de clases del minikernel
+skinparam classAttributeIconSize 0
+skinparam dpi 220
+skinparam shadowing false
+skinparam ranksep 40
+skinparam nodesep 25
+hide circle
+class Scheduler {
+  -algorithm: Algorithm
+  -quantum: int
+  -ctxSwitchTicks: int
+  -readyQueue: List<PCB>
+  -contextSwitches: long
+  --
+  +configure(a, quantum, ctx)
+  +enqueue(p: PCB)
+  +remove(pid)
+  -selectNext(): PCB
+  -dispatch(p: PCB)
+  +step(clock)
+}
+class InterruptController {
+  -vector: Map<int,Runnable>
+  -pending: Deque<int>
+  --
+  +register(irq, handler)
+  +raise(irq: int)
+  +dispatch()
+}
+class Kernel {
+  -clock: long
+  -servers: Map<String,Server>
+  -scheduler: Scheduler
+  -irq: InterruptController
+  --
+  +register(s: Server)
+  +tick()
+  +send(m: IPCMessage)
+  -route(m: IPCMessage)
+  +pump()
+  +request(to, type, payload): IPCMessage
+  +irqTable()
+}
+abstract class Server {
+  #name: String
+  #inbox: Queue<IPCMessage>
+  #kernel: Kernel
+  --
+  +handle(m: IPCMessage)
+  +onTick(clock)
+  #send(to, type, payload)
+  #reply(req, payload)
+  #guard(req, res, op, owner, perms, cb)
+  #audit(event, res, result)
+}
+class IPCMessage {
+  +id: long
+  +sender: String
+  +receiver: String
+  +type: String
+  +payload: Map<String,Object>
+  +tick: long
+  +corr: long
+  --
+  +getInt(k, def): int
+  +getStr(k, def): String
+}
+class ProcessServer {
+  -pcbTable: Map<int,PCB>
+  -nextPid: int
+  -semaphores: Map<String,Semaphore>
+  -banker: BankerAlgorithm
+  --
+  -create(m, user)
+  -block(p, why)
+  -makeReady(p)
+  -kill(m)
+  -ipcSend(m)
+  -ipcRecv(m)
+  -semWait(m)
+  -semSignal(m)
+  -dma(m)
+  -ioDone(m)
+}
+class MemoryServer {
+  -manager: MemoryManager
+  --
+  -requestAlloc(m)
+  -requestFree(m)
+  -access(m)
+  -config(m)
+}
+class FileServer {
+  -fm: FileManager
+  -store: Store
+  --
+  +handle(m)
+  -create(m, path)
+  -persist()
+}
+class IOServer {
+  -drivers: Map<String,DeviceDriver>
+  -dma: DMAController
+  -sockets: Map<int,Socket>
+  --
+  -disk(m)
+  -dmaRequest(m)
+  -bind(m)
+  -netSend(m)
+  -netRecv(m)
+  -config(m)
+}
+class SecurityServer {
+  -controller: SecurityController
+  -store: Store
+  -current: User
+  --
+  -login(m)
+  -logout(m)
+  -su(m)
+  -check(m)
+  -record(event, res, result)
+  -query(m)
+  -createUser(m)
+}
+class PCB {
+  +pid: int
+  +state: State
+  +pc: int
+  +sp: int
+  +acc: int
+  +priority: int
+  +cpuTime: int
+  +burst: int
+  +memBase: int
+  +memLimit: int
+  +owner: String
+  --
+  +saveContext()
+  +restoreContext()
+}
+class MemoryManager {
+  -mode: Mode
+  -fit: Fit
+  -total: int
+  -parts: List<Partition>
+  --
+  +configure(mode, fit, total, sizes)
+  +allocate(pid, size, owner): Partition
+  +free(pid): boolean
+  +internalFragmentation(): int
+  +externalFragmentation(): int
+  +largestFree(): int
+}
+class FileManager {
+  -fsType: String
+  -blockSize: int
+  -totalBlocks: int
+  -nodes: Map<int,FileNode>
+  -blockOwner: int[]
+  --
+  +format(type, blockSize, totalBlocks, tick)
+  +create(path, dir, owner, perms, tick)
+  +read(path)
+  +write(path, data, tick)
+  +rename(path, name, tick)
+  +delete(path, tick)
+  +chmod(path, perms, tick)
+  +fragmentedFiles(): int
+}
+abstract class DeviceDriver {
+  -name: String
+  -irq: int
+  -kbPerTick: int
+  --
+  +name(): String
+  +irq(): int
+  +kbPerTick(): int
+  +description(): String
+}
+class SecurityController {
+  -users: Map<String,User>
+  -store: Store
+  --
+  +authenticate(u, p): User
+  +check(u, res, op, owner, perms): Decision
+  +create(username, password, role)
+  +userList()
+  +matrix()
+}
+class BankerAlgorithm {
+  -total: int[]
+  -available: int[]
+  -max: Map<int,int[]>
+  -allocation: Map<int,int[]>
+  --
+  +configure(resources)
+  +register(pid, max)
+  +need(pid): int[]
+  +request(pid, req[])
+  +release(pid)
+  +safeSequence(): List<int>
+}
+class Partition {
+  +start: int
+  +size: int
+  +pid: int
+  +requested: int
+  +owner: String
+  --
+  +isFree(): boolean
+}
+class FileNode {
+  +id: int
+  +parentId: int
+  +name: String
+  +dir: boolean
+  +size: int
+  +created: long
+  +modified: long
+  +owner: String
+  +perms: String
+  +blocks: List<int>
+  +indirect: int
+  --
+}
+class DMAController {
+  -current: Transfer
+  -queue: Deque<Transfer>
+  -completed: long
+  -transferredKb: long
+  --
+  +enqueue(pid, device, addr, size, kbPerTick)
+  +tick(): Transfer
+  +cancel(pid)
+}
+class User {
+  +username: String
+  +salt: String
+  +hash: String
+  +role: Role
+  --
+}
+class Semaphore {
+  +name: String
+  +value: int
+  +waiting: Deque<PCB>
+  --
+}
+class DiskScheduler {
+  --
+  +schedule(alg, reqs, head, cylinders, up): Result
+}
+class Socket {
+  +pid: int
+  +port: int
+  +in: Deque<String>
+  +out: Deque<String[]>
+  +sent: long
+  +received: long
+  +dropped: long
+  --
+  +toMap()
+}
+class DiskDriver {
+  --
+}
+class NetworkDriver {
+  --
+}
+class Store {
+  --
+  +loadUsers()
+  +saveUser(u)
+  +appendAudit(e)
+  +loadAudit(limit)
+  +loadDisk()
+  +saveDisk(d)
+  +loadFsConfig()
+  +loadFsNodes()
+  +saveFs(config, nodes)
+  +clear()
+}
+class JdbcPersistence {
+  -conn: Connection
+  --
+  +forSession(sessionId): Store
+  +close()
+}
+class Api {
+  -sessions: Map<String,Kernel>
+  -persistence: Persistence
+  --
+  +handle(method, path, body, session): Result
+}
+Kernel *-- Scheduler
+Kernel *-- InterruptController
+Kernel o-- Server : servers
+Server -- IPCMessage : handle
+Server <|-- ProcessServer
+Server <|-- MemoryServer
+Server <|-- FileServer
+Server <|-- IOServer
+Server <|-- SecurityServer
+ProcessServer *-- PCB
+MemoryServer *-- MemoryManager
+FileServer *-- FileManager
+IOServer *-- DeviceDriver
+SecurityServer *-- SecurityController
+SecurityController *-- User
+MemoryManager *-- Partition
+FileManager *-- FileNode
+Scheduler ..> PCB : readyQueue
+ProcessServer ..> BankerAlgorithm
+ProcessServer ..> Semaphore
+IOServer *-- DMAController
+DeviceDriver <|-- DiskDriver
+DeviceDriver <|-- NetworkDriver
+IOServer ..> DiskScheduler
+IOServer *-- Socket
+FileServer ..> Store
+SecurityServer ..> Store
+IOServer ..> Store
+JdbcPersistence ..|> Store
+Api ..> Kernel : IPCMessage
+Api ..> JdbcPersistence
+@enduml

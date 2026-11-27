@@ -1,9 +1,8 @@
 # minikernel-web-so
 
-Simulador web de un **minikernel con arquitectura de microkernel**, desarrollado para la asignatura Sistemas Operativos (Grupo 82) de la Universidad Distrital Francisco José de Caldas.
+Simulador web de un **minikernel con arquitectura de microkernel** para Sistemas Operativos (Grupo 82), Universidad Distrital Francisco José de Caldas.
 
 ## Integrantes
-
 | Nombre | Código |
 |---|---|
 | Gabriela Martínez Silva | 20231020205 |
@@ -14,80 +13,55 @@ Simulador web de un **minikernel con arquitectura de microkernel**, desarrollado
 Docente: Gerald Breek Fuenmayor Rivadeneira
 
 ## Arquitectura
+El núcleo (`kernel`) solo ofrece reloj, planificación de CPU, enrutamiento de mensajes IPC e interrupciones. Cinco servidores en espacio de usuario se comunican únicamente con `IPCMessage` a través del núcleo:
 
-El núcleo (`Kernel`) solo ofrece planificación básica de CPU, enrutamiento de mensajes IPC e interrupciones. Los servicios viven en cinco servidores en espacio de usuario que se comunican únicamente mediante `IPCMessage`:
+- `process`: procesos, PCB, planificación (RR, prioridades, SJF, SRTF), IPC, semáforos, Banquero.
+- `memory`: particiones fijas y variables (First/Best/Worst-Fit), fragmentación.
+- `file`: sistema de archivos jerárquico (FAT o inodos), CRUD, permisos rwx.
+- `io`: disco (FCFS, SSTF, SCAN, C-SCAN), interrupciones, DMA, sockets.
+- `security`: usuarios, roles, ACL, auditoría (todas las operaciones piden permiso por `SEC_CHECK`).
 
-- `ProcessServer`: procesos, PCB, planificación, IPC, semáforos y algoritmo del Banquero.
-- `MemoryServer`: particiones fijas y variables (First, Best y Worst-Fit) y fragmentación.
-- `FileServer`: sistema de archivos jerárquico (FAT o inodos) y operaciones CRUD.
-- `IOServer`: disco (FCFS, SSTF, SCAN, C-SCAN), interrupciones, DMA y red simulada.
-- `SecurityServer`: usuarios, roles, ACL y auditoría.
+`persistence` guarda usuarios, auditoría, disco y archivos en H2 vía JDBC. `web` contiene la clase `Api` (REST, una sesión por cabecera `X-Session`) y el adaptador Spring Boot.
 
-Capas: cliente web, API Spring Boot (WebSocket y REST), servidores, microkernel y hardware simulado.
+## Tecnologías
+Java 17, Spring Boot 3.3, REST con sondeo por tick, JDBC + H2, HTML/CSS/JavaScript sin dependencias.
 
-## Tecnologías previstas
-
-- Java 17 y Spring Boot 3
-- WebSocket (STOMP) y REST
-- Spring Data JPA con H2 (desarrollo) o PostgreSQL
-- Thymeleaf y JavaScript para el cliente web
-
-## Estructura del repositorio
-
+## Estructura
 ```
-backend/    Servidor Spring Boot: paquetes kernel, process, memory y web
-frontend/   Cliente web
-docs/       Documentación y diagramas
-  avance1/  Informe del Avance 1 (LaTeX, PDF y figuras)
-  avance2/  Informe del Avance 2 (LaTeX, PDF, figuras y diagramas de secuencia)
+backend/    Kernel, servidores, persistencia, pruebas (src/test) y pom.xml
+frontend/   Cliente web (pestañas Procesos, Memoria, Archivos, E/S, Seguridad, Registros)
+docs/
+  avance1/  Informe del Avance 1
+  avance2/  Informe del Avance 2
+  entrega-final/  Informe técnico final (PDF/LaTeX), figuras, PlantUML, guion de sustentación
 ```
-
-## Documentación
-
-- Informe del Avance 1: `docs/avance1/Avance1_Minikernel.pdf` (fuente en `Avance1_Minikernel.tex`; las figuras están en `docs/avance1/figuras/`).
-- Diagramas editables: `docs/Avance1_Diagramas.drawio` y código PlantUML en `docs/Avance1_Diagramas_todos.puml`.
-
-## Estado
-
-| Entrega | Contenido | Estado |
-|---|---|---|
-| Avance 1 | Requerimientos, casos de uso, diagramas de actividad y de clases | Entregado |
-| Avance 2 | Prototipo web de Procesos y Memoria | Implementado (ver abajo) |
-| Entrega final | Archivos, E/S, Seguridad, persistencia y pruebas | Pendiente |
 
 ## Cómo ejecutar
-
-Requisitos: JDK 17 o superior (y Maven 3.9+ para la versión Spring Boot).
-
-**Con Maven (Spring Boot)**
-
 ```
 cd backend
 mvn spring-boot:run
 ```
+Abrir http://localhost:8080 e iniciar sesión (`root/root123`, `user/user123`, `guest/guest`). La base H2 queda en `backend/data/` (no se versiona).
 
-Abrir http://localhost:8080. Maven empaqueta `frontend/` como contenido estático.
-
-**Solo con el JDK (sin Maven), en PowerShell**
-
+Sin Maven, solo con JDK 17+ y el jar de H2 (`com.h2database:h2:2.2.224`):
 ```
 cd backend
-$src = Get-ChildItem -Recurse src\main\java -Filter *.java | Where-Object { $_.Name -notin 'MinikernelApplication.java','ApiController.java' } | ForEach-Object FullName
-javac -encoding UTF-8 -d out $src
-java -cp out edu.udistrital.minikernel.dev.DevServer 8080 ..\frontend
+javac -encoding UTF-8 -cp h2-2.2.224.jar -d out $(find src/main -name "*.java" ! -name MinikernelApplication.java ! -name ApiController.java)
+java -cp out:h2-2.2.224.jar edu.udistrital.minikernel.dev.DevServer 8080 ../frontend
 ```
+(En Windows use `;` en lugar de `:` en el classpath.)
 
-**Verificaciones y experimentos del Avance 2** (sin dependencias; agregue los `.java` de `src\test\java` a la compilación)
-
+## Pruebas
 ```
-java -cp out edu.udistrital.minikernel.SelfCheck     # 45 verificaciones
-java -cp out edu.udistrital.minikernel.Experiment    # datos de las tablas del informe
+javac -encoding UTF-8 -cp h2-2.2.224.jar -d out $(find src -name "*.java" ! -name MinikernelApplication.java ! -name ApiController.java)
+java -cp out:h2-2.2.224.jar edu.udistrital.minikernel.SelfCheck     # 105 verificaciones
+java -cp out:h2-2.2.224.jar edu.udistrital.minikernel.Experiment    # tablas del informe
 ```
+`backend/src/test/ui_test_playwright.js` ejecuta 24 pruebas de interfaz con Playwright (`node ui_test_playwright.js <carpeta-capturas> http://localhost:8080`).
 
-## Alcance del Avance 2
-
-- Procesos: PCB (PID, estado, PC, SP, ACC, prioridad, CPU, punteros a memoria), colas de listos/CPU/bloqueados, Round Robin (quantum), Prioridades apropiativas, SJF y SRTF, overhead de cambio de contexto en ticks, IPC por mensajes, semáforos y algoritmo del Banquero (Allocation, Max, Need).
-- Memoria: particiones fijas y variables con First/Best/Worst-Fit, mapa gráfico y fragmentación interna y externa (KB y %).
-- Toda petición de la UI se convierte en un `IPCMessage` que enruta el Kernel; `process` y `memory` no se importan entre sí.
-- Una simulación independiente por pestaña del navegador (cabecera `X-Session`).
-- Los servidores se despachan por tick desde el Kernel (ejecución determinista); la UI consulta por REST.
+## Estado
+| Entrega | Contenido | Estado |
+|---|---|---|
+| Avance 1 | Requerimientos, casos de uso, diagramas | Entregado |
+| Avance 2 | Procesos y Memoria | Entregado |
+| Entrega final | Archivos, E/S, Seguridad, persistencia, informe y sustentación | Listo para entregar |

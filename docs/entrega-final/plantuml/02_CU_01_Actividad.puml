@@ -1,0 +1,25 @@
+@startuml
+title CU-01 Crear aplicación y proceso
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario define la aplicación: nombre, ráfagas y prioridad;
+:La interfaz envía PROC_CREATE al ProcessServer;
+:El SecurityServer verifica el permiso de ejecución;
+if (¿Permiso de ejecución concedido?) then (sí)
+else (no)
+  :Registrar el intento y rechazar;
+  stop
+endif
+:El ProcessServer crea el PCB y pide memoria al MemoryServer;
+if (¿Memoria asignada?) then (sí)
+else (no)
+  :Pasar a Terminado e informar el error;
+  stop
+endif
+:El PCB pasa a Listo y entra en la cola de listos;
+stop
+@enduml

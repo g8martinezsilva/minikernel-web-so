@@ -35,7 +35,9 @@ public final class MemoryManager {
         }
     }
 
-    public Partition allocate(int pid, int size) {
+    public Partition allocate(int pid, int size) { return allocate(pid, size, null); }
+
+    public Partition allocate(int pid, int size, String owner) {
         if (size <= 0 || findByPid(pid) != null) return null;
         Partition chosen = null;
         for (Partition p : parts) {
@@ -50,14 +52,14 @@ public final class MemoryManager {
             parts.add(parts.indexOf(chosen) + 1, rest);
             chosen.size = size;
         }
-        chosen.pid = pid; chosen.requested = size;
+        chosen.pid = pid; chosen.requested = size; chosen.owner = owner;
         return chosen;
     }
 
     public boolean free(int pid) {
         Partition p = findByPid(pid);
         if (p == null) return false;
-        p.pid = -1; p.requested = 0;
+        p.pid = -1; p.requested = 0; p.owner = null;
         if (mode == Mode.DINAMICA) coalesce();
         return true;
     }

@@ -1,0 +1,49 @@
+@startuml
+title Diagrama de casos de uso del simulador
+left to right direction
+skinparam shadowing false
+skinparam dpi 220
+actor "Usuario" as U
+actor "Usuario Root" as R
+actor "Proceso simulado" as P
+actor "Kernel" as K
+actor "Servidor" as S
+R --|> U
+rectangle "Simulador web del minikernel" {
+  usecase "CU-01\nCrear aplicación y proceso" as CU01
+  usecase "CU-02\nPlanificar la CPU y conmutar contexto" as CU02
+  usecase "CU-03\nComunicar procesos mediante IPC" as CU03
+  usecase "CU-04\nVerificar estado seguro (Banquero)" as CU04
+  usecase "CU-05\nAsignar memoria" as CU05
+  usecase "CU-06\nLiberar memoria y analizar fragmentación" as CU06
+  usecase "CU-07\nGestionar archivos y directorios (CRUD)" as CU07
+  usecase "CU-08\nFormatear el sistema de archivos" as CU08
+  usecase "CU-09\nPlanificar el brazo de disco" as CU09
+  usecase "CU-10\nTransferir datos por DMA con interrupción" as CU10
+  usecase "CU-11\nEnviar y recibir paquetes (socket simulado)" as CU11
+  usecase "CU-12\nAutenticar usuario" as CU12
+  usecase "CU-13\nVerificar permisos (ACL)" as CU13
+  usecase "CU-14\nConsultar la auditoría de seguridad" as CU14
+}
+U --> CU01
+U --> CU02
+K --> CU02
+P --> CU03
+U --> CU04
+U --> CU05
+P --> CU05
+U --> CU06
+P --> CU06
+U --> CU07
+R --> CU08
+U --> CU09
+P --> CU10
+P --> CU11
+U --> CU12
+S --> CU13
+R --> CU14
+CU01 ..> CU05 : <<include>>
+CU01 ..> CU13 : <<include>>
+CU07 ..> CU13 : <<include>>
+CU08 ..> CU13 : <<include>>
+@enduml

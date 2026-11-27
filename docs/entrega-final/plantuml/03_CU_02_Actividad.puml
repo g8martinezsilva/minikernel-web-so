@@ -1,0 +1,25 @@
+@startuml
+title CU-02 Planificar la CPU y conmutar contexto
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario elige algoritmo (RR, prioridades o SRTF), quantum y overhead;
+:En cada tick el Scheduler revisa la cola de listos;
+if (¿Hay procesos listos?) then (sí)
+else (no)
+  :CPU ociosa durante el tick;
+  stop
+endif
+:El Scheduler decide si debe expropiar al proceso actual;
+if (¿Debe cambiar el proceso?) then (sí)
+else (no)
+  :Continuar con el proceso actual;
+  stop
+endif
+:Se guarda el PCB saliente y se restaura el entrante, consumiendo ticks de overhead;
+:La interfaz actualiza la CPU y las colas;
+stop
+@enduml

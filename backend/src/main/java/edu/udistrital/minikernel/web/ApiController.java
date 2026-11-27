@@ -1,5 +1,6 @@
 package edu.udistrital.minikernel.web;
 
+import edu.udistrital.minikernel.persistence.JdbcPersistence;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 /** Adaptador Spring: delega toda peticion /api/** en {@link Api}. */
 @RestController
 public class ApiController {
-    private final Api api = new Api();
+    private final Api api = new Api(new JdbcPersistence("jdbc:h2:file:./data/minikernel"));
 
     @RequestMapping("/api/**")
     public ResponseEntity<String> handle(HttpServletRequest req, @RequestBody(required = false) String body,

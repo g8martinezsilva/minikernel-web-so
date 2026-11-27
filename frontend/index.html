@@ -3,24 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Minikernel Web - Avance 2</title>
+<title>Minikernel Web</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div><h1>Minikernel Web <span class="tag">Avance 2</span></h1>
-  <p class="sub">Sistemas Operativos &middot; Procesos y Memoria sobre arquitectura microkernel (todo se comunica por IPCMessage)</p></div>
+  <div><h1>Minikernel Web <span class="tag">Entrega final</span></h1>
+  <p class="sub">Sistemas Operativos &middot; Procesos, Memoria, Archivos, E/S y Seguridad sobre un microkernel (todo se comunica por IPCMessage)</p></div>
   <div class="controls">
     <div class="clock">Reloj <b id="clock">0</b></div>
     <button id="btnTick">+1 tick</button>
     <button id="btnRun" class="primary">&#9654; Ejecutar</button>
     <label>Velocidad <select id="speed"><option value="1">1 t/s</option><option value="3">3 t/s</option><option value="10" selected>10 t/s</option></select></label>
     <button id="btnReset" class="danger">Reiniciar</button>
+    <span id="who" class="who"></span><button id="btnLogout" class="hide">Salir</button>
   </div>
 </header>
 <div id="toast" role="status"></div>
 
-<main>
+<nav id="tabs">
+  <button data-tab="proc" class="on">Procesos</button><button data-tab="mem">Memoria</button><button data-tab="fs">Archivos</button>
+  <button data-tab="io">E/S</button><button data-tab="sec">Seguridad</button><button data-tab="log">Registros</button>
+</nav>
+<main id="tab-proc" class="pane">
   <section class="card" id="cCreate">
     <h2>Crear proceso</h2>
     <form id="fCreate" class="grid2">
@@ -42,7 +47,6 @@
       <button class="span2">Aplicar</button>
     </form>
   </section>
-
   <section class="card" id="cCpu">
     <h2>CPU y colas</h2>
     <div class="cpuRow">
@@ -55,28 +59,12 @@
     <div id="gantt" class="gantt"></div>
     <div class="legend"><span class="sw ctx"></span>cambio de contexto <span class="sw idle"></span>CPU libre</div>
   </section>
-
   <section class="card wide" id="cPcb">
     <h2>Tabla de PCB</h2>
     <div class="tableWrap"><table id="pcbTable"><thead><tr>
       <th>PID</th><th>Nombre</th><th>Estado</th><th>PC</th><th>SP</th><th>ACC</th><th>Prio</th><th>CPU</th><th>Restante</th>
       <th>Base&ndash;L&iacute;mite</th><th>Espera</th><th>Retorno</th><th>Acciones</th></tr></thead><tbody></tbody></table></div>
   </section>
-
-  <section class="card wide" id="cMem">
-    <h2>Memoria <small>(gestionada por MemoryServer v&iacute;a IPC)</small></h2>
-    <form id="fMem" class="inline">
-      <label>Esquema<select name="mode"><option value="DINAMICA">Din&aacute;mica (particiones variables)</option><option value="ESTATICA">Est&aacute;tica (particiones fijas)</option></select></label>
-      <label>Algoritmo<select name="fit"><option value="FIRST">First-Fit</option><option value="BEST">Best-Fit</option><option value="WORST">Worst-Fit</option></select></label>
-      <label id="lTotal">Total (KB)<input name="total" type="number" min="16" value="1024"></label>
-      <label id="lParts" class="hide">Particiones (KB)<input name="partitions" value="64,128,256,512"></label>
-      <button>Configurar</button>
-    </form>
-    <div id="memMap" class="memMap"></div>
-    <div class="memScale"><span>0</span><span id="memEnd"></span></div>
-    <div class="metrics" id="memMetrics"></div>
-  </section>
-
   <section class="card" id="cIpc">
     <h2>IPC entre procesos y sem&aacute;foros</h2>
     <form id="fSend" class="inline">
@@ -100,7 +88,6 @@
     </form>
     <div id="sems" class="small"></div>
   </section>
-
   <section class="card" id="cBanker">
     <h2>Algoritmo del Banquero</h2>
     <form id="fBank" class="inline">
@@ -117,7 +104,139 @@
     <div class="tableWrap"><table id="bankTable"></table></div>
     <div id="bankInfo" class="small"></div>
   </section>
-
+</main>
+<main id="tab-mem" class="pane">
+  <section class="card wide" id="cMem">
+    <h2>Memoria <small>(gestionada por MemoryServer v&iacute;a IPC)</small></h2>
+    <form id="fMem" class="inline">
+      <label>Esquema<select name="mode"><option value="DINAMICA">Din&aacute;mica (particiones variables)</option><option value="ESTATICA">Est&aacute;tica (particiones fijas)</option></select></label>
+      <label>Algoritmo<select name="fit"><option value="FIRST">First-Fit</option><option value="BEST">Best-Fit</option><option value="WORST">Worst-Fit</option></select></label>
+      <label id="lTotal">Total (KB)<input name="total" type="number" min="16" value="1024"></label>
+      <label id="lParts" class="hide">Particiones (KB)<input name="partitions" value="64,128,256,512"></label>
+      <button>Configurar</button>
+    </form>
+    <div id="memMap" class="memMap"></div>
+    <div class="memScale"><span>0</span><span id="memEnd"></span></div>
+    <div class="metrics" id="memMetrics"></div>
+  </section>
+</main>
+<main id="tab-fs" class="pane">
+  <section class="card wide">
+    <h2>Sistema de archivos <small>(FileServer; cada operaci&oacute;n pide permiso al SecurityServer)</small></h2>
+    <form id="fFmt" class="inline">
+      <label>Tipo<select name="type"><option value="FAT">FAT (cadena de bloques)</option><option value="INODE">Inodos (8 directos + indirecto)</option></select></label>
+      <label>Bloque (bytes)<select name="blockSize"><option>64</option><option>128</option><option selected>256</option><option>512</option><option>1024</option></select></label>
+      <label>Bloques totales<input name="totalBlocks" type="number" min="8" max="4096" value="64" class="s"></label>
+      <button class="danger">Formatear (solo root)</button>
+    </form>
+    <div class="metrics" id="fsMetrics"></div>
+  </section>
+  <section class="card">
+    <h2>Operaciones</h2>
+    <form id="fFs" class="grid2">
+      <label class="span2">Ruta<input name="path" value="/home/user/nota.txt"></label>
+      <label>Tipo (crear)<select name="type"><option value="FILE">Archivo</option><option value="DIR">Directorio</option></select></label>
+      <label>Permisos<input name="perms" value="rw-r--r--"></label>
+      <label class="span2">Contenido<textarea name="data" rows="3">Hola desde el minikernel</textarea></label>
+      <label class="span2">Nuevo nombre (renombrar)<input name="name" value="otra.txt"></label>
+      <button type="button" data-fs="create">Crear</button><button type="button" data-fs="write">Escribir</button>
+      <button type="button" data-fs="read">Leer / listar</button><button type="button" data-fs="rename">Renombrar</button>
+      <button type="button" data-fs="chmod">chmod</button><button type="button" data-fs="delete" class="danger">Eliminar</button>
+    </form>
+    <h3>Salida</h3><pre id="fsOut" class="out">(sin lectura)</pre>
+  </section>
+  <section class="card">
+    <h2>&Aacute;rbol de directorios</h2>
+    <div class="tableWrap"><table id="fsTree"></table></div>
+  </section>
+  <section class="card wide">
+    <h2>Mapa de bloques y <span id="fsAllocTitle">asignaci&oacute;n</span></h2>
+    <div id="blockMap" class="blockMap"></div>
+    <div class="legend">Cada celda es un bloque; el color indica el archivo propietario. Gris: libre.</div>
+    <div class="tableWrap"><table id="fsAlloc"></table></div>
+  </section>
+</main>
+<main id="tab-io" class="pane">
+  <section class="card">
+    <h2>Disco <small>(IOServer)</small></h2>
+    <form id="fDisk" class="grid2">
+      <label>Cilindros<input name="cylinders" type="number" value="200"></label><label>Cabezas<input name="heads" type="number" value="2"></label>
+      <label>Sectores/pista<input name="sectors" type="number" value="63"></label><label>RPM<input name="rpm" type="number" value="7200"></label>
+      <label>Seek (ms/cil.)<input name="seekMs" value="0.2"></label>
+      <label>Algoritmo<select name="algorithm"><option>FCFS</option><option selected>SSTF</option><option>SCAN</option><option>C-SCAN</option></select></label>
+      <label>Cabeza inicial<input name="headPos" type="number" value="53"></label>
+      <button class="span2">Guardar configuraci&oacute;n (persistente)</button>
+    </form>
+    <div class="metrics" id="diskMetrics"></div>
+    <h2>Planificaci&oacute;n del brazo</h2>
+    <form id="fArm" class="grid2">
+      <label class="span2">Solicitudes (cilindros)<input name="requests" value="98,183,37,122,14,124,65,67"></label>
+      <label>Cabeza<input name="head" type="number" value="53"></label>
+      <label>Direcci&oacute;n<select name="dir"><option value="up">Hacia arriba</option><option value="down">Hacia abajo</option></select></label>
+      <label class="span2">Resaltar<select name="algorithm"><option>FCFS</option><option selected>SSTF</option><option>SCAN</option><option>C-SCAN</option></select></label>
+      <button class="primary span2">Comparar algoritmos</button>
+    </form>
+  </section>
+  <section class="card">
+    <h2>Recorrido del brazo</h2>
+    <div id="armChart"></div>
+    <div class="tableWrap"><table id="armTable"></table></div>
+  </section>
+  <section class="card">
+    <h2>DMA e interrupciones</h2>
+    <form id="fDma" class="inline">
+      <label>PID<input name="pid" type="number" min="1" class="s"></label>
+      <label>Dispositivo<select name="device"><option>DISCO</option><option>RED</option></select></label>
+      <label>Tama&ntilde;o (KB)<input name="size" type="number" min="1" value="16" class="s"></label>
+      <label>Desplazamiento (KB)<input name="offset" type="number" min="0" value="0" class="s"></label>
+      <button>Iniciar DMA</button>
+    </form>
+    <div class="small">El proceso se bloquea mientras la CPU sigue ejecutando a otros; al terminar, el controlador levanta una IRQ que el Kernel atiende y entrega al ProcessServer como <b>IO_DONE</b>.</div>
+    <div id="dmaBox" class="small"></div>
+    <h3>Tabla de interrupciones</h3>
+    <div class="tableWrap"><table id="irqTable"></table></div>
+  </section>
+  <section class="card">
+    <h2>Red simulada (sockets)</h2>
+    <form id="fBind" class="inline">
+      <label>PID<input name="pid" type="number" min="1" class="s"></label><label>Puerto<input name="port" type="number" min="1024" value="8080" class="s"></label>
+      <button>Abrir socket</button>
+    </form>
+    <form id="fNet" class="inline">
+      <label>PID<input name="pid" type="number" min="1" class="s"></label><label>Puerto origen<input name="port" type="number" value="8080" class="s"></label>
+      <label>Puerto destino<input name="dstPort" type="number" value="8081" class="s"></label><label>Datos<input name="data" value="ping" class="med"></label>
+      <button type="button" id="btnNetSend">Enviar</button><button type="button" id="btnNetRecv">Recibir (PID, origen)</button>
+    </form>
+    <div id="netMsg" class="small"></div>
+    <div class="tableWrap"><table id="sockTable"></table></div>
+  </section>
+</main>
+<main id="tab-sec" class="pane">
+  <section class="card">
+    <h2>Sesi&oacute;n y usuarios</h2>
+    <div id="secUser" class="small"></div>
+    <form id="fSu" class="inline"><label>Contrase&ntilde;a de root<input name="password" type="password"></label><button>Escalar a root (su)</button></form>
+    <form id="fUser" class="inline">
+      <label>Usuario<input name="username" class="med"></label><label>Contrase&ntilde;a<input name="password" type="password" class="med"></label>
+      <label>Rol<select name="role"><option>STANDARD</option><option>GUEST</option><option>ROOT</option></select></label><button>Crear usuario (root)</button>
+    </form>
+    <div class="tableWrap"><table id="userTable"></table></div>
+    <button id="btnDbReset" class="danger">Restablecer base de datos (root)</button>
+  </section>
+  <section class="card">
+    <h2>Matriz de control de acceso (ACL)</h2>
+    <div class="tableWrap"><table id="aclTable" class="acl"></table></div>
+  </section>
+  <section class="card wide">
+    <h2>Auditor&iacute;a <small>(persistida en H2)</small></h2>
+    <form id="fAudit" class="inline">
+      <label>Usuario<input name="user" class="med"></label><label>Evento<input name="event" class="med" placeholder="LOGIN, ACCESO..."></label>
+      <label>Resultado<select name="result"><option value="">Todos</option><option>PERMITIDO</option><option>DENEGADO</option></select></label><button>Filtrar (root)</button>
+    </form>
+    <div class="tableWrap"><table id="auditTable"></table></div>
+  </section>
+</main>
+<main id="tab-log" class="pane">
   <section class="card wide" id="cLogs">
     <h2>Mensajes IPC del microkernel y consola</h2>
     <div class="cols">
@@ -126,6 +245,14 @@
     </div>
   </section>
 </main>
+<div id="login" class="modal"><form id="fLogin" class="box">
+  <h2>Iniciar sesi&oacute;n</h2><p class="small">Todas las operaciones pasan por el SecurityServer. Usuarios de prueba: <b>root/root123</b>, <b>user/user123</b>, <b>guest/guest</b>.</p>
+  <label>Usuario<input name="username" value="root" autocomplete="username"></label>
+  <label>Contrase&ntilde;a<input name="password" type="password" value="" autocomplete="current-password"></label>
+  <div id="loginErr" class="err"></div>
+  <button class="primary">Entrar</button>
+  <div class="quick"><button type="button" data-u="root:root123">root</button><button type="button" data-u="user:user123">user</button><button type="button" data-u="guest:guest">guest</button></div>
+</form></div>
 <script src="app.js"></script>
 </body>
 </html>

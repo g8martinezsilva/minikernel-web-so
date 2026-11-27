@@ -1,0 +1,25 @@
+@startuml
+title CU-07 Gestionar archivos y directorios (CRUD)
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario elige la operación y la ruta;
+:El FileServer consulta permisos al SecurityServer;
+if (¿Permiso rwx concedido?) then (sí)
+else (no)
+  :Denegar y registrar en auditoría;
+  stop
+endif
+:El FileManager ejecuta la operación sobre el árbol y la tabla;
+if (¿Ruta válida y espacio suficiente?) then (sí)
+else (no)
+  :Informar el error sin modificar el FS;
+  stop
+endif
+:Se actualizan metadatos y bloques asignados;
+:La interfaz refresca el árbol y la tabla de asignación;
+stop
+@enduml

@@ -5,6 +5,10 @@ import static edu.udistrital.minikernel.kernel.IPCMessage.map;
 import edu.udistrital.minikernel.kernel.*;
 import edu.udistrital.minikernel.memory.*;
 import edu.udistrital.minikernel.process.*;
+import edu.udistrital.minikernel.file.FileServer;
+import edu.udistrital.minikernel.io.IOServer;
+import edu.udistrital.minikernel.persistence.*;
+import edu.udistrital.minikernel.security.SecurityServer;
 import edu.udistrital.minikernel.web.Api;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,12 +24,22 @@ public class SelfCheck {
         System.out.println((cond ? "  OK  " : " FALLA ") + name);
     }
 
-    static Kernel kernel() {
+    static Kernel kernel() { return kernel(new MemoryPersistence().forSession("t"), "root", "root123"); }
+
+    static Kernel kernel(Store st, String user, String pass) {
         Kernel k = new Kernel();
+        k.register(new SecurityServer(st));
         k.register(new ProcessServer());
         k.register(new MemoryServer());
+        k.register(new FileServer(st));
+        k.register(new IOServer(st));
+        if (user != null) k.request("SecurityServer", "SEC_LOGIN", map("username", user, "password", pass));
         return k;
     }
+
+    static Map<String, Object> rq(Kernel k, String to, String type, Object... kv) { return k.request(to, type, map(kv)).payload; }
+    static boolean good(Map<String, Object> p) { return Boolean.TRUE.equals(p.get("ok")); }
+    static boolean denied(Map<String, Object> p) { return Boolean.TRUE.equals(p.get("denied")); }
 
     static int create(Kernel k, int burst, int prio, int mem, int ioAt, int ioTicks) {
         IPCMessage r = k.request("ProcessServer", "PROC_CREATE",
@@ -58,6 +72,10 @@ public class SelfCheck {
         create(k, 7, 3, 20, 0, 0); create(k, 5, 1, 20, 2, 2); create(k, 6, 4, 20, 0, 0);
         run(k, 30);
         return gantt(k);
+    }
+
+    static void finalChecks() throws Exception {
+        FinalChecks.all();
     }
 
     public static void main(String[] args) throws Exception {
@@ -205,6 +223,7 @@ public class SelfCheck {
         for (int i = 0; i < 25; i++) if (create(k, 5, 5, 1, 0, 0) > 0) created++;
         check("RF-01: maximo 20 procesos simultaneos", created == 20);
         Api api = new Api();
+        api.handle("POST", "/api/login", "{\"username\":\"root\",\"password\":\"root123\"}", "ses-A");
         api.handle("POST", "/api/process", "{\"burst\":\"5\",\"priority\":\"5\",\"memory\":\"10\"}", "ses-A");
         api.handle("POST", "/api/tick", "{\"n\":\"3\"}", "ses-A");
         String stA = api.handle("GET", "/api/state", null, "ses-A").json, stB = api.handle("GET", "/api/state", null, "ses-B").json;
@@ -215,6 +234,8 @@ public class SelfCheck {
         check("RF-09: se cuentan las conmutaciones de contexto", ((Number) k.scheduler().state().get("contextSwitches")).intValue() >= 4);
         Map<String, Object> ms2 = new MemoryManager().state();
         check("RF-12: la fragmentacion se informa tambien en porcentaje", ms2.containsKey("internalPct") && ms2.containsKey("externalPct"));
+
+        finalChecks();
 
         System.out.println("\n" + ok + " correctas, " + bad + " fallidas");
         if (bad > 0) System.exit(1);

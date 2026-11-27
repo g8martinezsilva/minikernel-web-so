@@ -1,0 +1,19 @@
+@startuml
+title CU-06 Liberar memoria y analizar fragmentación
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:Un proceso termina y se envía MEM_FREE al MemoryServer;
+if (¿El proceso posee memoria?) then (sí)
+else (no)
+  :Ignorar y registrar una advertencia;
+  stop
+endif
+:El MemoryManager libera la partición y fusiona huecos contiguos;
+:Se calcula la fragmentación interna y la externa;
+:Se redibuja el mapa con los indicadores;
+stop
+@enduml

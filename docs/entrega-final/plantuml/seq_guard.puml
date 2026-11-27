@@ -1,0 +1,27 @@
+@startuml
+skinparam dpi 220
+skinparam shadowing false
+skinparam defaultFontName Helvetica
+skinparam defaultFontSize 11
+participant "Api" as A
+participant "Kernel" as K
+participant "FileServer" as F
+participant "SecurityServer" as S
+A -> K : FS_WRITE(path, data)
+K -> F : FS_WRITE
+F -> K : SEC_CHECK(FILE, write, owner, perms)
+K -> S : SEC_CHECK
+S -> S : rol + ACL + rwx del archivo
+alt permitido
+  S -> K : SEC_CHECK_REPLY(allow=true, user)
+  K -> F : SEC_CHECK_REPLY
+  F -> F : FileManager.write()\nguarda en el Store
+  F -> K : FS_WRITE_REPLY(ok)
+else denegado
+  S -> S : registra ACCESO_DENEGADO
+  S -> K : SEC_CHECK_REPLY(allow=false, motivo)
+  K -> F : SEC_CHECK_REPLY
+  F -> K : FS_WRITE_REPLY(denied)
+end
+K -> A : respuesta
+@enduml

@@ -1,0 +1,20 @@
+@startuml
+title CU-12 Autenticar usuario
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:El usuario ingresa credenciales o elige Invitado;
+:La interfaz envía SEC_LOGIN al SecurityServer;
+:El SecurityController compara con el hash guardado en la base de datos;
+if (¿Credenciales válidas?) then (sí)
+else (no)
+  :Registrar el intento fallido y mostrar el error;
+  stop
+endif
+:Se crea la sesión con su rol y se habilitan los paneles;
+:Se registra el inicio de sesión en la auditoría;
+stop
+@enduml

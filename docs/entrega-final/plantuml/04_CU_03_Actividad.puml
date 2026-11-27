@@ -1,0 +1,25 @@
+@startuml
+title CU-03 Comunicar procesos mediante IPC
+skinparam shadowing false
+skinparam dpi 220
+skinparam wrapWidth 200
+skinparam defaultFontSize 12
+skinparam ConditionEndStyle hline
+start
+:Un proceso ejecuta SEND, RECV, WAIT o SIGNAL;
+:El ProcessServer construye el IPCMessage y lo entrega al Kernel;
+:El Kernel enruta el mensaje al destinatario o al semáforo;
+if (¿Existe el destinatario?) then (sí)
+else (no)
+  :Descartar el mensaje y registrar el error;
+  stop
+endif
+:Se aplica la operación (entrega o wait/signal);
+if (¿El proceso debe bloquearse?) then (sí)
+else (no)
+  :Pasar a Bloqueado en la cola del semáforo o buzón;
+  stop
+endif
+:Se actualizan los PCB y la consola de logs;
+stop
+@enduml
